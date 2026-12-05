@@ -42,16 +42,8 @@ class GSheetClient:
         self.long_term_sheet_name = long_term_sheet_name
 
     def _get_sheet_id(self):
-        spreadsheet = (
-            self.client.spreadsheets()
-            .get(spreadsheetId=self.spreadsheet_id)
-            .execute()
-        )
-        sheets = spreadsheet.get("sheets", [])
-        for sheet in sheets:
-            if sheet["properties"]["title"] == self.sheet_name:
-                return sheet["properties"]["sheetId"]
-        return None
+        properties = self._get_sheet_properties(self.sheet_name)
+        return None if properties is None else properties["sheetId"]
 
     def _generate_r_v_block(self, order: Order, number_rows: int) -> List:
         taxes = Taxes(0, 0) if order.taxes is None else order.taxes
@@ -138,16 +130,12 @@ class GSheetClient:
         return self._get_number_rows_for_sheet(self.sheet_name)
 
     def _get_number_rows_for_sheet(self, sheet_name: str) -> Optional[int]:
-        spreadsheet = (
-            self.client.spreadsheets()
-            .get(spreadsheetId=self.spreadsheet_id)
-            .execute()
+        properties = self._get_sheet_properties(sheet_name)
+        return (
+            None
+            if properties is None
+            else properties["gridProperties"]["rowCount"]
         )
-        sheets = spreadsheet.get("sheets", [])
-        for sheet in sheets:
-            if sheet["properties"]["title"] == sheet_name:
-                return sheet["properties"]["gridProperties"]["rowCount"]
-        return None
 
     def _generate_row(
         self, account: Account, order: Order, original_order: Order

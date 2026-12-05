@@ -84,8 +84,9 @@ async def get_report(ctx: Context, from_date: str, update_gsheet: bool):
                         )
                     except Exception as e:
                         print(
-                            "Order created but the long-term row could not "
-                            f"be written: {e}"
+                            "Order created at "
+                            f"{result['updates']['updatedRange']} but the "
+                            f"long-term row could not be written: {e}"
                         )
             else:
                 line_to_update = click.prompt(
