@@ -1,0 +1,75 @@
+# Contract: Derivatives Positions API
+
+Base path: `/api/positions/derivatives`. TypeScript interfaces in `frontend/src/services/api.ts` mirror these field names exactly.
+
+## GET `/api/positions/derivatives`
+
+Returns the open net positions of the configured derivatives account.
+
+**200**
+```json
+{
+  "account_id": "12345/CFDEUR",
+  "account_name": "CFD",
+  "currency": "EUR",
+  "break_even_offset_points": 2,
+  "total_pnl": 220.0,
+  "positions": [
+    {
+      "net_position_id": "211__CfdOnIndex",
+      "symbol": "GER40.I",
+      "description": "Germany 40",
+      "exchange": "saxo",
+      "asset_type": "CfdOnIndex",
+      "direction": "Buy",
+      "amount": 2,
+      "average_open_price": 24150.0,
+      "current_price": 24238.0,
+      "pnl_points": 88.0,
+      "pnl_account_currency": 176.0,
+      "decimals": 1,
+      "stop_prices": [24090.0],
+      "break_even_price": 24152.0,
+      "status": "eligible",
+      "status_reason": null
+    }
+  ],
+  "updated_at": "2026-12-05T10:15:02Z"
+}
+```
+
+| Status | When | Body |
+|---|---|---|
+| 200 | OK (possibly `positions: []`) | above |
+| 400 | Saxo error (auth, rate limit…) | `{"detail": "<reason>"}` |
+| 503 | `derivatives_account_id` missing or not found | `{"detail": "Derivatives account not configured"}` / `"... not found"` |
+
+## POST `/api/positions/derivatives/{net_position_id}/break-even`
+
+No body. Re-reads the position, quote and stops, then moves/creates stops.
+
+**200** — action performed (fully or partially)
+```json
+{
+  "net_position_id": "211__CfdOnIndex",
+  "outcome": "success",
+  "break_even_price": 24152.0,
+  "updated_stops": [
+    {"order_id": "5001", "previous_price": 24090.0, "new_price": 24152.0, "ok": true, "error": null}
+  ],
+  "message": null
+}
+```
+`outcome = "partial"` when at least one stop failed and one succeeded; failed entries carry `ok: false, error: "<broker reason>"`.
+
+| Status | When | `detail` |
+|---|---|---|
+| 200 | `success` or `partial` | result above |
+| 404 | position no longer open | `position no longer open` |
+| 409 | already protected | `already at break-even` |
+| 409 | price not beyond BE at execution | `price not beyond break-even (<be>)` |
+| 409 | another action in progress for this position | `break-even already in progress` |
+| 400 | Saxo rejected every change | broker reason (`outcome: rejected` logged) |
+| 503 | account not configured | as above |
+
+Every call to this endpoint logs instrument, account, previous stop(s), new stop and outcome (FR-015).
