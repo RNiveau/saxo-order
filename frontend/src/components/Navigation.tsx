@@ -61,11 +61,20 @@ export function Navigation() {
   }, []);
 
   useEffect(() => {
+    let latestRequest = 0;
     const loadPositions = async () => {
+      const request = ++latestRequest;
       try {
-        setPositions(await positionsService.getDerivativePositions());
+        const data = await positionsService.getDerivativePositions();
+        if (request !== latestRequest) {
+          return;
+        }
+        setPositions(data);
         setPositionsError(null);
       } catch (err) {
+        if (request !== latestRequest) {
+          return;
+        }
         setPositions(null);
         setPositionsError(
           axios.isAxiosError(err) && err.response?.data?.detail
@@ -89,6 +98,7 @@ export function Navigation() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      latestRequest += 1;
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };

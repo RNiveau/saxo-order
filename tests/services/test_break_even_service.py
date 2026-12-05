@@ -350,6 +350,28 @@ class TestBreakEvenService:
         client.get_open_orders.assert_not_awaited()
         client.get_asset_detail.assert_not_awaited()
 
+    async def test_tick_size_is_looked_up_at_the_break_even_price(
+        self, client, configuration
+    ):
+        client.get_net_positions = AsyncMock(
+            return_value=[_position(entry=999.5, current=1010.0)]
+        )
+        client.get_open_orders = AsyncMock(return_value=[])
+        client.get_asset_detail = AsyncMock(
+            return_value={
+                "TickSizeScheme": {
+                    "DefaultTickSize": 5.0,
+                    "Elements": [{"HighPrice": 1000, "TickSize": 0.5}],
+                }
+            }
+        )
+
+        *_, rows = await BreakEvenService(
+            client, configuration
+        ).list_positions()
+
+        assert rows[0].break_even_price == 1005.0
+
     @pytest.mark.parametrize("account_id", [None, "UNKNOWN"])
     async def test_account_not_configured_or_not_found(
         self, client, configuration, account_id

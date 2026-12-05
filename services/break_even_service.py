@@ -1,6 +1,7 @@
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from typing import Dict, List, Optional, Tuple
 
+from client import client_helper
 from client.saxo_client import SaxoClient
 from model import (
     Account,
@@ -36,15 +37,21 @@ def closing_direction(position: DerivativePosition) -> Direction:
 def tick_size_for(instrument_detail: Dict, price: float) -> float:
     if instrument_detail.get("TickSizeStopOrder"):
         return float(instrument_detail["TickSizeStopOrder"])
-    scheme = instrument_detail.get("TickSizeScheme")
-    if scheme:
-        for element in sorted(
-            scheme.get("Elements", []), key=lambda e: e["HighPrice"]
-        ):
-            if price <= element["HighPrice"]:
-                return float(element["TickSize"])
-        return float(scheme["DefaultTickSize"])
+    if instrument_detail.get("TickSizeScheme"):
+        return float(
+            client_helper.get_tick_size(
+                instrument_detail["TickSizeScheme"], price
+            )
+        )
     return float(instrument_detail["TickSize"])
+
+
+def unrounded_break_even_price(
+    position: DerivativePosition, offset: float
+) -> float:
+    if position.direction == Direction.BUY:
+        return position.average_open_price + offset
+    return position.average_open_price - offset
 
 
 def compute_break_even_price(
@@ -189,7 +196,12 @@ class BreakEvenService:
             break_even_price = compute_break_even_price(
                 position,
                 self.break_even_offset_points,
-                tick_size_for(detail, position.average_open_price),
+                tick_size_for(
+                    detail,
+                    unrounded_break_even_price(
+                        position, self.break_even_offset_points
+                    ),
+                ),
             )
             status, reason = compute_status(
                 position, break_even_price, position.current_price

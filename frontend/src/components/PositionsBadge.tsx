@@ -12,11 +12,12 @@ const formatPnl = (value: number, currency: string) =>
   `${value >= 0 ? '+' : ''}${value.toLocaleString('en-US', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  })} ${currency === 'EUR' ? '€' : currency}`;
+  })} ${currency}`;
 
 export function PositionsBadge({ data, error }: PositionsBadgeProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) {
@@ -30,6 +31,7 @@ export function PositionsBadge({ data, error }: PositionsBadgeProps) {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setOpen(false);
+        toggleRef.current?.focus();
       }
     };
     document.addEventListener('mousedown', handleClick);
@@ -42,7 +44,13 @@ export function PositionsBadge({ data, error }: PositionsBadgeProps) {
 
   if (error) {
     return (
-      <div className="positions-pill unavailable" title={error}>
+      <div
+        className="positions-pill unavailable"
+        title={error}
+        tabIndex={0}
+        role="status"
+        aria-label={`Positions unavailable: ${error}`}
+      >
         <span className="positions-dot" />
         Positions unavailable
       </div>
@@ -59,10 +67,13 @@ export function PositionsBadge({ data, error }: PositionsBadgeProps) {
   return (
     <div className="positions-badge" ref={containerRef}>
       <button
+        ref={toggleRef}
         type="button"
         className={`positions-pill ${tone}`}
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls="positions-dropdown"
       >
         <span className="positions-dot" />
         {count === 0 ? (
@@ -76,7 +87,7 @@ export function PositionsBadge({ data, error }: PositionsBadgeProps) {
         <span className="positions-pill-caret">▾</span>
       </button>
       {open && (
-        <div className="positions-dropdown">
+        <div className="positions-dropdown" id="positions-dropdown" role="dialog" aria-label="Derivatives positions">
           <PositionsPanel
             positions={data.positions}
             currency={data.currency}

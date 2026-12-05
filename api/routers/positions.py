@@ -51,7 +51,7 @@ async def get_derivative_positions(
         logger.error(f"Saxo error listing derivative positions: {e}")
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.error(f"Unexpected error listing derivative positions: {e}")
+        logger.exception(f"Unexpected error listing derivative positions: {e}")
         raise HTTPException(status_code=500, detail="Internal server error")
 
     return DerivativePositionsResponse(

@@ -32,7 +32,7 @@ def _get_value_from_saxo_data(data: Dict, key: str) -> float:
 
 def get_tick_size(data: Dict, price: float) -> float:
     tick_size = data["DefaultTickSize"]
-    for tick in data["Elements"]:
+    for tick in sorted(data["Elements"], key=lambda e: e["HighPrice"]):
         if price <= tick["HighPrice"]:
             return tick["TickSize"]
     return tick_size
