@@ -16,7 +16,7 @@ Returns the open net positions of the configured derivatives account.
   "total_pnl": 220.0,
   "positions": [
     {
-      "net_position_id": "211__CfdOnIndex",
+      "net_position_id": "211_CfdOnIndex",
       "symbol": "GER40.I",
       "description": "Germany 40",
       "exchange": "saxo",
@@ -46,12 +46,14 @@ Returns the open net positions of the configured derivatives account.
 
 ## POST `/api/positions/derivatives/{net_position_id}/break-even`
 
+`net_position_id` is Saxo's opaque `NetPositionId`, URL-encoded by the frontend.
+
 No body. Re-reads the position, quote and stops, then moves/creates stops.
 
 **200** — action performed (fully or partially)
 ```json
 {
-  "net_position_id": "211__CfdOnIndex",
+  "net_position_id": "211_CfdOnIndex",
   "outcome": "success",
   "break_even_price": 24152.0,
   "updated_stops": [

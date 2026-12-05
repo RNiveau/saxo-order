@@ -4,19 +4,20 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 
 ## 1. Net positions vs positions
 
-- **Decision**: Read `GET port/v1/netpositions/?ClientKey=..&AccountKey=..&FieldGroups=NetPositionBase,NetPositionView,DisplayAndFormat` for the list, and `GET port/v1/positions/?ClientKey=..&AccountKey=..&FieldGroups=PositionBase` only when a stop must be created.
-- **Rationale**: The spec shows one row per instrument with a size-weighted average entry (Assumptions). `NetPositionView.AverageOpenPrice` is exactly that, and `NetPositionView` also carries `CurrentPrice` and `ProfitLossOnTradeInBaseCurrency`. Creating a related stop needs a `PositionId`, which only the individual positions endpoint gives.
+- **Decision**: Read `GET port/v1/netpositions/?ClientKey=..&AccountKey=..&FieldGroups=NetPositionBase,NetPositionView,DisplayAndFormat` for the list. P&L in account currency is taken from `NetPositionView.ProfitLossOnTradeInBaseCurrency` when present; otherwise `GET port/v1/positions/` is called and `PositionView.ProfitLossOnTradeInBaseCurrency` is summed per `NetPositionId` (see "SIM verification"). All list calls follow `__next` pagination.
+- **Rationale**: The spec shows one row per instrument with a size-weighted average entry (Assumptions). `NetPositionView.AverageOpenPrice` is exactly that, and `NetPositionView` also carries `CurrentPrice`. The documented example does not show the base-currency P&L on net positions, hence the fallback.
+- **`NetPositionId`**: treated as an opaque string (documented example: `GBPUSD_FxSpot`); fixtures use `211_CfdOnIndex`. It is URL-encoded when used as a path segment.
 - **Alternatives**: Aggregate `positions` ourselves — duplicates broker logic and P&L conversion. The existing `get_positions()` (`positions/me?top=50`, no field groups, no account filter) is left untouched for its current callers.
 
 ## 2. Finding the protective stops of a position
 
-- **Decision**: From `GET port/v1/orders/?ClientKey=..&AccountKey=..` keep orders with the same `Uic` and `AssetType` as the net position, `BuySell` opposite to the position direction, and an open order type in {`Stop`, `StopIfTraded`, `StopLimit`}. Trailing stops are excluded (moving them would change their nature). **Verify on SIM**: field name `OpenOrderType` vs `OrderType`, and `Price` as the order price.
+- **Decision**: From `GET port/v1/orders/?ClientKey=..&AccountKey=..` keep orders with `Status == Working` (`OrderStatus.WORKING`), the same `Uic` and `AssetType` as the net position, `BuySell` opposite to the position direction, and an open order type in {`Stop`, `StopIfTraded`, `StopLimit`}. Trailing stops are excluded (moving them would change their nature). The `Working` filter excludes child stops of an entry order that has not filled yet, which would otherwise be mistaken for protection of the current position. Orders without `Price` (e.g. queued market orders) are skipped by the client. The order's `Duration` is kept so a PATCH sends it back unchanged.
 - **Rationale**: This tool's `set_oco_order` / `set_stop_limit_order` place standalone stops that do not appear in the position's `RelatedOpenOrders`; filtering open orders catches both standalone and related stops.
 - **Alternatives**: `RelatedOpenOrders` only — misses standalone stops, which would lead to a duplicate stop being created (Q3 behaviour) on a position that is already protected.
 
 ## 3. Moving a stop: modify in place
 
-- **Decision**: `PATCH trade/v2/orders` with `{AccountKey, OrderId, AssetType, OrderType, OrderPrice, OrderDuration}` — for `StopLimit`, the limit is shifted by the same delta as the stop. Each stop is patched independently; results are aggregated into success / partial / rejected (spec Edge Cases).
+- **Decision**: `PATCH trade/v2/orders` with `{AccountKey, OrderId, AssetType, OrderType, OrderPrice, OrderDuration}` (duration copied from the existing order, never forced to GoodTillCancel) — for `StopLimit`, the limit is shifted by the same delta as the stop. Each stop is patched independently; results are aggregated into success / partial / rejected (spec Edge Cases).
 - **Rationale**: Spec Assumptions require the position never to be unprotected; cancel + recreate opens a window without a stop.
 - **Alternatives**: Cancel + re-place — rejected for the reason above.
 

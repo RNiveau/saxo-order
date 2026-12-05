@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List, Optional, Union
 
 from model.enum import BreakEvenOutcome, Direction, Exchange, OpenOrderType
 
@@ -17,9 +17,12 @@ class OpenOrder:
     uic: int
     asset_type: str
     direction: Direction
-    open_order_type: str
+    open_order_type: Union[OpenOrderType, str]
     price: float
     amount: float
+    status: str
+    duration_type: str
+    expiration: Optional[str] = None
     limit_price: Optional[float] = None
 
 
@@ -29,6 +32,8 @@ class ProtectiveStop:
     order_type: OpenOrderType
     price: float
     amount: float
+    duration_type: str
+    expiration: Optional[str] = None
     limit_price: Optional[float] = None
 
 

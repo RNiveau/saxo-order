@@ -1,12 +1,14 @@
 {
-  "__count": 3,
+  "__count": 5,
   "Data": [
     {
       "AccountKey": "cfd-account-key",
       "Amount": 2.0,
       "AssetType": "CfdOnIndex",
       "BuySell": "Sell",
-      "Duration": {"DurationType": "GoodTillCancel"},
+      "Duration": {
+        "DurationType": "GoodTillCancel"
+      },
       "OpenOrderType": "StopIfTraded",
       "OrderId": "5001",
       "OrderRelation": "StandAlone",
@@ -19,7 +21,9 @@
       "Amount": 1.0,
       "AssetType": "CfdOnIndex",
       "BuySell": "Buy",
-      "Duration": {"DurationType": "GoodTillCancel"},
+      "Duration": {
+        "DurationType": "GoodTillCancel"
+      },
       "OpenOrderType": "StopLimit",
       "OrderId": "5002",
       "OrderRelation": "StandAlone",
@@ -33,11 +37,42 @@
       "Amount": 2.0,
       "AssetType": "CfdOnIndex",
       "BuySell": "Sell",
-      "Duration": {"DurationType": "GoodTillCancel"},
+      "Duration": {
+        "DurationType": "GoodTillCancel"
+      },
       "OpenOrderType": "Limit",
       "OrderId": "5003",
       "OrderRelation": "StandAlone",
       "Price": 24400.0,
+      "Status": "Working",
+      "Uic": 211
+    },
+    {
+      "AccountKey": "cfd-account-key",
+      "Amount": 1.0,
+      "AssetType": "CfdOnIndex",
+      "BuySell": "Sell",
+      "Duration": {
+        "DurationType": "GoodTillCancel"
+      },
+      "OpenOrderType": "Stop",
+      "OrderId": "5004",
+      "OrderRelation": "IfDoneSlave",
+      "Price": 24000.0,
+      "Status": "NotWorking",
+      "Uic": 211
+    },
+    {
+      "AccountKey": "cfd-account-key",
+      "Amount": 1.0,
+      "AssetType": "CfdOnIndex",
+      "BuySell": "Buy",
+      "Duration": {
+        "DurationType": "DayOrder"
+      },
+      "OpenOrderType": "Market",
+      "OrderId": "5005",
+      "OrderRelation": "StandAlone",
       "Status": "Working",
       "Uic": 211
     }

@@ -11,6 +11,7 @@ from model import (
     Direction,
     OpenOrder,
     OpenOrderType,
+    OrderStatus,
     Quote,
 )
 
@@ -86,6 +87,8 @@ class MockSaxoClient:
 
     async def get_orders(self, account_key: str) -> List[Dict[str, Any]]:
         """Return mock open orders."""
+        if account_key == "MOCK-CFD":
+            return []
         if account_key == "MOCK-ACC-002":
             return [
                 {
@@ -222,6 +225,8 @@ class MockSaxoClient:
                 open_order_type=OpenOrderType.STOP_IF_TRADED,
                 price=24090.0,
                 amount=2,
+                status=OrderStatus.WORKING,
+                duration_type="GoodTillCancel",
             ),
             OpenOrder(
                 order_id="5002",
@@ -231,6 +236,8 @@ class MockSaxoClient:
                 open_order_type=OpenOrderType.STOP_IF_TRADED,
                 price=21018.0,
                 amount=1,
+                status=OrderStatus.WORKING,
+                duration_type="GoodTillCancel",
             ),
         ]
 

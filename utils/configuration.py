@@ -171,7 +171,7 @@ class Configuration:
 
     @property
     def derivatives_account_id(self) -> Optional[str]:
-        return self.config.get("derivatives_account_id")
+        return self.config.get("derivatives_account_id") or None
 
     @property
     def break_even_offset_points(self) -> float:

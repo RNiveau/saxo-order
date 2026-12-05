@@ -25,6 +25,7 @@ from model.enum import (  # noqa: F401
     IndicatorName,
     MarketName,
     OpenOrderType,
+    OrderStatus,
     OrderType,
     Provenance,
     Signal,

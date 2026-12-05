@@ -142,6 +142,10 @@ class OpenOrderType(EnumWithGetValue):
     STOP_LIMIT = "StopLimit"
 
 
+class OrderStatus(EnumWithGetValue):
+    WORKING = "Working"
+
+
 class BreakEvenStatus(EnumWithGetValue):
     PROTECTED = "protected"
     ELIGIBLE = "eligible"

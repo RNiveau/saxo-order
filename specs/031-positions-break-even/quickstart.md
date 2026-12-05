@@ -16,7 +16,7 @@ poetry run python run_api.py        # backend on :8000
 cd frontend && npm run dev          # frontend on :5173
 ```
 
-Without an access token the API uses `MockSaxoClient`, which serves two CFD positions (one eligible long, one protected short) so the UI can be exercised offline.
+Without an access token the API uses `MockSaxoClient`, which serves two CFD positions (one eligible long, one protected short) on the mock account `CFD-001`, so the UI can be exercised offline. Set `derivatives_account_id: "CFD-001"` in your local `config.yml` to see them (do not commit it).
 
 ## Automated checks
 

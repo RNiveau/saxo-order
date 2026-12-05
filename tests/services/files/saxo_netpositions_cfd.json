@@ -1,5 +1,5 @@
 {
-  "__count": 3,
+  "__count": 4,
   "Data": [
     {
       "NetPositionId": "211_CfdOnIndex",
@@ -47,6 +47,20 @@
         "Decimals": 1,
         "Description": "US Tech 100",
         "Symbol": "US100.I"
+      }
+    },
+    {
+      "NetPositionId": "3301_CfdOnFutures",
+      "NetPositionBase": {
+        "AccountId": "CFD-001",
+        "Amount": 3.0,
+        "AssetType": "CfdOnFutures",
+        "Uic": 3301
+      },
+      "NetPositionView": {
+        "AverageOpenPrice": 70.5,
+        "CurrentPrice": 71.25,
+        "ProfitLossOnTrade": 2.25
       }
     },
     {

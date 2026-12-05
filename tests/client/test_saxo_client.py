@@ -14,7 +14,9 @@ from model import (
     Account,
     ConditionalOrder,
     Direction,
+    OpenOrderType,
     Order,
+    OrderStatus,
     OrderType,
     TriggerOrder,
 )
@@ -591,8 +593,9 @@ class TestDerivativePositions:
         assert [p.net_position_id for p in positions] == [
             "211_CfdOnIndex",
             "4912_CfdOnIndex",
+            "3301_CfdOnFutures",
         ]
-        long, short = positions
+        long, short, no_display = positions
         assert long.direction == Direction.BUY
         assert long.amount == 2.0
         assert long.average_open_price == 24150.0
@@ -606,6 +609,10 @@ class TestDerivativePositions:
         assert short.amount == 1.0
         assert short.pnl_account_currency == 98.9
         assert short.pnl_points == 115.0
+        assert no_display.symbol == "3301_CfdOnFutures"
+        assert no_display.description == "3301_CfdOnFutures"
+        assert no_display.decimals == 2
+        assert no_display.pnl_account_currency == 2.07
 
         for request in requests:
             assert request.url.params["AccountKey"] == "cfd-key"
@@ -613,6 +620,22 @@ class TestDerivativePositions:
         assert requests[0].url.params["FieldGroups"] == (
             "NetPositionBase,NetPositionView,DisplayAndFormat"
         )
+
+    async def test_net_position_pnl_in_base_currency_skips_positions(self):
+        net_positions = _load("saxo_netpositions_cfd.json")
+        for item in net_positions["Data"]:
+            item["NetPositionView"]["ProfitLossOnTradeInBaseCurrency"] = 5.0
+        requests: List[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(200, json=net_positions)
+
+        async with build_client(handler) as client:
+            positions = await client.get_net_positions(CFD_ACCOUNT)
+
+        assert len(requests) == 1
+        assert {p.pnl_account_currency for p in positions} == {5.0}
 
     async def test_no_net_position_skips_the_positions_call(self):
         requests: List[httpx.Request] = []
@@ -626,6 +649,19 @@ class TestDerivativePositions:
 
         assert len(requests) == 1
 
+    async def test_net_position_without_price_raises(self):
+        net_positions = _load("saxo_netpositions_cfd.json")
+        del net_positions["Data"][0]["NetPositionView"]["CurrentPrice"]
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("netpositions/"):
+                return httpx.Response(200, json=net_positions)
+            return httpx.Response(200, json=_load("saxo_positions_cfd.json"))
+
+        async with build_client(handler) as client:
+            with pytest.raises(SaxoException, match="211_CfdOnIndex"):
+                await client.get_net_positions(CFD_ACCOUNT)
+
     async def test_open_orders_are_parsed_for_the_account(self):
         requests: List[httpx.Request] = []
 
@@ -637,14 +673,39 @@ class TestDerivativePositions:
             orders = await client.get_open_orders_for_account(CFD_ACCOUNT)
 
         assert requests[0].url.params["AccountKey"] == "cfd-key"
-        assert [o.order_id for o in orders] == ["5001", "5002", "5003"]
-        stop, stop_limit, limit = orders
+        assert requests[0].url.params["ClientKey"] == "client-key"
+        assert [o.order_id for o in orders] == ["5001", "5002", "5003", "5004"]
+        stop, stop_limit, limit, pending_child = orders
         assert stop.direction == Direction.SELL
-        assert stop.open_order_type == "StopIfTraded"
+        assert stop.open_order_type == OpenOrderType.STOP_IF_TRADED
         assert stop.price == 24090.0
         assert stop.limit_price is None
+        assert stop.status == OrderStatus.WORKING
+        assert stop.duration_type == "GoodTillCancel"
+        assert stop_limit.open_order_type == OpenOrderType.STOP_LIMIT
         assert stop_limit.limit_price == 21025.0
         assert limit.open_order_type == "Limit"
+        assert pending_child.status == "NotWorking"
+
+    async def test_open_orders_follow_pagination(self):
+        first_page = {
+            "Data": _load("saxo_open_orders_cfd.json")["Data"][:2],
+            "__next": f"{SAXO_URL}port/v1/orders/?$skip=2&$top=2",
+        }
+        second_page = {"Data": _load("saxo_open_orders_cfd.json")["Data"][2:3]}
+        requests: List[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            if "$skip" in request.url.params:
+                return httpx.Response(200, json=second_page)
+            return httpx.Response(200, json=first_page)
+
+        async with build_client(handler) as client:
+            orders = await client.get_open_orders_for_account(CFD_ACCOUNT)
+
+        assert len(requests) == 2
+        assert [o.order_id for o in orders] == ["5001", "5002", "5003"]
 
     async def test_quote_keeps_bid_and_ask_when_market_is_closed(self):
         def handler(request: httpx.Request) -> httpx.Response:

@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 import httpx
 from cachetools import LRUCache, TTLCache
@@ -16,6 +16,7 @@ from model import (
     DerivativePosition,
     Direction,
     OpenOrder,
+    OpenOrderType,
     Order,
     OrderType,
     Quote,
@@ -48,6 +49,7 @@ MAX_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 0.5
 REQUEST_TIMEOUT_SECONDS = 30.0
 MAX_LOGGED_BODY_LENGTH = 2000
+PNL_IN_BASE_CURRENCY = "ProfitLossOnTradeInBaseCurrency"
 
 
 class SaxoClient:
@@ -280,6 +282,20 @@ class SaxoClient:
         self._check_response(response)
         return response.json()
 
+    async def _get_all_pages(
+        self, url: str, params: Dict[str, Any]
+    ) -> List[Dict]:
+        response = await self._request("GET", url, params=params)
+        self._check_response(response)
+        body = response.json()
+        items: List[Dict] = body["Data"]
+        while body.get("__next"):
+            response = await self._request("GET", body["__next"])
+            self._check_response(response)
+            body = response.json()
+            items.extend(body["Data"])
+        return items
+
     async def get_net_positions(
         self, account: Account
     ) -> List[DerivativePosition]:
@@ -288,93 +304,115 @@ class SaxoClient:
             "AccountKey": account.key,
             "$top": 100,
         }
-        response = await self._request(
-            "GET",
-            f"{self.configuration.saxo_url}port/v1/netpositions/",
-            params={
-                **account_params,
-                "FieldGroups": "NetPositionBase,NetPositionView,"
-                "DisplayAndFormat",
-            },
-        )
-        self._check_response(response)
-        net_positions = response.json()["Data"]
+        net_positions = [
+            net_position
+            for net_position in await self._get_all_pages(
+                f"{self.configuration.saxo_url}port/v1/netpositions/",
+                {
+                    **account_params,
+                    "FieldGroups": "NetPositionBase,NetPositionView,"
+                    "DisplayAndFormat",
+                },
+            )
+            if net_position["NetPositionBase"]["Amount"] != 0
+        ]
         if not net_positions:
             return []
 
-        response = await self._request(
-            "GET",
-            f"{self.configuration.saxo_url}port/v1/positions/",
-            params={
-                **account_params,
-                "FieldGroups": "PositionBase,PositionView",
-            },
-        )
-        self._check_response(response)
         pnl_by_net_position: Dict[str, float] = {}
-        for position in response.json()["Data"]:
-            net_position_id = position["NetPositionId"]
-            pnl_by_net_position[net_position_id] = pnl_by_net_position.get(
-                net_position_id, 0.0
-            ) + position["PositionView"].get(
-                "ProfitLossOnTradeInBaseCurrency", 0.0
-            )
-
-        positions = []
-        for net_position in net_positions:
-            base = net_position["NetPositionBase"]
-            view = net_position["NetPositionView"]
-            display = net_position.get("DisplayAndFormat", {})
-            if base["Amount"] == 0:
-                continue
-            net_position_id = net_position["NetPositionId"]
-            positions.append(
-                DerivativePosition(
-                    net_position_id=net_position_id,
-                    uic=base["Uic"],
-                    asset_type=base["AssetType"],
-                    symbol=display.get("Symbol", net_position_id),
-                    description=display.get("Description", net_position_id),
-                    direction=(
-                        Direction.BUY if base["Amount"] > 0 else Direction.SELL
-                    ),
-                    amount=abs(base["Amount"]),
-                    average_open_price=view["AverageOpenPrice"],
-                    current_price=view["CurrentPrice"],
-                    pnl_account_currency=pnl_by_net_position.get(
-                        net_position_id, 0.0
-                    ),
-                    decimals=display.get("Decimals", 2),
+        if any(
+            PNL_IN_BASE_CURRENCY not in net_position["NetPositionView"]
+            for net_position in net_positions
+        ):
+            for position in await self._get_all_pages(
+                f"{self.configuration.saxo_url}port/v1/positions/",
+                {**account_params, "FieldGroups": "PositionBase,PositionView"},
+            ):
+                pnl = position["PositionView"].get(PNL_IN_BASE_CURRENCY)
+                if pnl is None:
+                    continue
+                net_position_id = position["NetPositionId"]
+                pnl_by_net_position[net_position_id] = (
+                    pnl_by_net_position.get(net_position_id, 0.0) + pnl
                 )
+
+        return [
+            self._to_derivative_position(net_position, pnl_by_net_position)
+            for net_position in net_positions
+        ]
+
+    def _to_derivative_position(
+        self, net_position: Dict, pnl_by_net_position: Dict[str, float]
+    ) -> DerivativePosition:
+        net_position_id = net_position["NetPositionId"]
+        base = net_position["NetPositionBase"]
+        view = net_position["NetPositionView"]
+        display = net_position.get("DisplayAndFormat", {})
+        if "AverageOpenPrice" not in view or "CurrentPrice" not in view:
+            raise SaxoException(
+                f"Net position {net_position_id} has no open or current price"
             )
-        return positions
+        pnl = view.get(
+            PNL_IN_BASE_CURRENCY, pnl_by_net_position.get(net_position_id)
+        )
+        if pnl is None:
+            self.logger.warning(
+                f"No P&L in account currency for {net_position_id}"
+            )
+            pnl = 0.0
+        return DerivativePosition(
+            net_position_id=net_position_id,
+            uic=base["Uic"],
+            asset_type=base["AssetType"],
+            symbol=display.get("Symbol", net_position_id),
+            description=display.get("Description", net_position_id),
+            direction=Direction.BUY if base["Amount"] > 0 else Direction.SELL,
+            amount=abs(base["Amount"]),
+            average_open_price=view["AverageOpenPrice"],
+            current_price=view["CurrentPrice"],
+            pnl_account_currency=pnl,
+            decimals=display.get("Decimals", 2),
+        )
 
     async def get_open_orders_for_account(
         self, account: Account
     ) -> List[OpenOrder]:
-        response = await self._request(
-            "GET",
+        orders = await self._get_all_pages(
             f"{self.configuration.saxo_url}port/v1/orders/",
-            params={
+            {
                 "ClientKey": account.client_key,
                 "AccountKey": account.key,
                 "$top": 100,
             },
         )
-        self._check_response(response)
         return [
             OpenOrder(
                 order_id=str(order["OrderId"]),
                 uic=order["Uic"],
                 asset_type=order["AssetType"],
                 direction=Direction.get_value(order["BuySell"]),
-                open_order_type=order["OpenOrderType"],
+                open_order_type=self._to_open_order_type(
+                    order["OpenOrderType"]
+                ),
                 price=order["Price"],
                 amount=order["Amount"],
+                status=order.get("Status", ""),
+                duration_type=order.get("Duration", {}).get(
+                    "DurationType", ""
+                ),
+                expiration=order.get("Duration", {}).get("ExpirationDateTime"),
                 limit_price=order.get("StopLimitPrice"),
             )
-            for order in response.json()["Data"]
+            for order in orders
+            if "Price" in order
         ]
+
+    @staticmethod
+    def _to_open_order_type(value: str) -> Union[OpenOrderType, str]:
+        try:
+            return OpenOrderType.get_value(value)
+        except ValueError:
+            return value
 
     async def get_quote(self, saxo_uic: int, asset_type: str) -> Quote:
         response = await self._request(

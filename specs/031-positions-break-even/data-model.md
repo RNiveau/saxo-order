@@ -10,6 +10,7 @@ All entities are in-memory, built from live Saxo data. Nothing is persisted.
 | `BreakEvenStatus` (new) | `protected`, `eligible`, `not_eligible` | derived per position |
 | `BreakEvenOutcome` (new) | `success`, `partial`, `rejected` | result of an action |
 | `OpenOrderType` (new) | `Stop`, `StopIfTraded`, `StopLimit` | Saxo open-order types considered protective |
+| `OrderStatus` (new) | `Working` | only working orders can protect a position |
 
 ## `Quote` (`model/position.py`)
 
@@ -29,9 +30,12 @@ Any working order of the account, as returned by the client (`get_open_orders_fo
 | `uic` | int | |
 | `asset_type` | str | Saxo asset type, passed through |
 | `direction` | `Direction` | `BuySell` |
-| `open_order_type` | str | `OpenOrderType` value for stops; any other Saxo type (e.g. `Limit`) otherwise |
-| `price` | float | `Price` |
+| `open_order_type` | `OpenOrderType` \| str | enum member for stop types; raw Saxo value (e.g. `Limit`) otherwise |
+| `price` | float | `Price`; orders without a price are not returned |
 | `amount` | float | |
+| `status` | str | `Status`; compare with `OrderStatus.WORKING` |
+| `duration_type` | str | `Duration.DurationType`, sent back unchanged on PATCH |
+| `expiration` | str \| None | `Duration.ExpirationDateTime` |
 | `limit_price` | float \| None | `StopLimitPrice`, only for `StopLimit` |
 
 ## `ProtectiveStop`
@@ -43,6 +47,8 @@ Any working order of the account, as returned by the client (`get_open_orders_fo
 | `price` | float | stop trigger price |
 | `limit_price` | float \| None | only for `StopLimit` |
 | `amount` | float | absolute size |
+| `duration_type` | str | copied from the order |
+| `expiration` | str \| None | copied from the order |
 
 ## `DerivativePosition`
 
@@ -53,7 +59,7 @@ Any working order of the account, as returned by the client (`get_open_orders_fo
 | `asset_type` | str | Saxo value passed through (`CfdOnIndex`, `CfdOnFutures`, `CfdOnStock`, …) — a str because `AssetType` drives asset search and does not list every CFD type |
 | `symbol` | str | `DisplayAndFormat.Symbol`, used for the asset link |
 | `description` | str | instrument name |
-| `exchange` | str | always `saxo` |
+| `exchange` | `Exchange` | always `Exchange.SAXO` |
 | `direction` | `Direction` | from the sign of `Amount` |
 | `amount` | float | absolute size |
 | `average_open_price` | float | |
@@ -66,6 +72,10 @@ Any working order of the account, as returned by the client (`get_open_orders_fo
 The account currency is carried once at response level (from the account), not per position.
 
 Derived (service, not stored): `break_even_price`, `status: BreakEvenStatus`, `status_reason: str | None`.
+
+## `PositionRow` (service output, US1)
+
+A `DerivativePosition` (with its `stops` filled) plus the derived `break_even_price: float`, `status: BreakEvenStatus` and `status_reason: str | None`. Mapped 1:1 to `DerivativePositionResponse`.
 
 ## `BreakEvenResult`
 
