@@ -2,7 +2,6 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Union
 
 from model.enum import (
-    BreakEvenOutcome,
     Direction,
     Exchange,
     OpenOrderType,
@@ -68,18 +67,14 @@ class DerivativePosition:
 
 @dataclass
 class StopChange:
-    order_id: Optional[str]
+    order_id: str
     previous_price: Optional[float]
     new_price: float
-    ok: bool
-    error: Optional[str] = None
 
 
 @dataclass
 class BreakEvenResult:
     net_position_id: str
-    outcome: BreakEvenOutcome
     break_even_price: float
-    updated_stops: List[StopChange] = field(default_factory=list)
-    message: Optional[str] = None
+    stop: StopChange
     standalone_stop_created: bool = False

@@ -153,12 +153,6 @@ class BreakEvenStatus(EnumWithGetValue):
     NOT_ELIGIBLE = "not_eligible"
 
 
-class BreakEvenOutcome(EnumWithGetValue):
-    SUCCESS = "success"
-    PARTIAL = "partial"
-    REJECTED = "rejected"
-
-
 class Exchange(EnumWithGetValue):
     SAXO = "saxo"
     BINANCE = "binance"

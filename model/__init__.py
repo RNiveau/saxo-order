@@ -15,7 +15,6 @@ from model.backtest import (  # noqa: F401
 from model.enum import (  # noqa: F401
     AlertType,
     AssetType,
-    BreakEvenOutcome,
     BreakEvenStatus,
     Conviction,
     Currency,

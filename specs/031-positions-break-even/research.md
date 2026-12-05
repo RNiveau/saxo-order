@@ -17,7 +17,7 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 
 ## 3. Moving a stop: modify in place
 
-- **Decision**: `PATCH trade/v2/orders` with `{AccountKey, OrderId, AssetType, OrderType, OrderPrice, OrderDuration}` (duration copied from the existing order, never forced to GoodTillCancel) — for `StopLimit`, the limit is shifted by the same delta as the stop. Each stop is patched independently; results are aggregated into success / partial / rejected (spec Edge Cases).
+- **Decision**: `PATCH trade/v2/orders` with `{AccountKey, OrderId, AssetType, OrderType, OrderPrice, OrderDuration}` (duration copied from the existing order, never forced to GoodTillCancel) — for `StopLimit`, the limit is shifted by the same delta as the stop. Only one stop is ever patched per action (spec FR-007): the result is success or rejection.
 - **Rationale**: Spec Assumptions require the position never to be unprotected; cancel + recreate opens a window without a stop.
 - **Alternatives**: Cancel + re-place — rejected for the reason above.
 

@@ -8,7 +8,6 @@ All entities are in-memory, built from live Saxo data. Nothing is persisted.
 |---|---|---|
 | `Direction` (existing) | `Buy`, `Sell` | position direction (Buy = long) and stop side |
 | `BreakEvenStatus` (new) | `protected`, `eligible`, `not_eligible` | derived per position |
-| `BreakEvenOutcome` (new) | `success`, `partial`, `rejected` | result of an action |
 | `OpenOrderType` (new) | `Limit`, `Stop`, `StopIfTraded`, `StopLimit` | Saxo open-order types the feature reasons about; protective stops are the explicit set {`Stop`, `StopIfTraded`, `StopLimit`} |
 | `OrderStatus` (new) | `Working` | only working orders can protect a position |
 
@@ -78,17 +77,25 @@ Derived (service, not stored): `break_even_price`, `status: BreakEvenStatus`, `s
 
 ## `PositionRow` (service output, US1)
 
-A `DerivativePosition` (with its `stops` filled) plus the derived `break_even_price: float`, `status: BreakEvenStatus`, `status_reason: str | None` and `creates_standalone_stop: bool` (the "BE" action would create a standalone stop: no stop and no take-profit, or stops covering less than the position). Mapped 1:1 to `DerivativePositionResponse`.
+A `DerivativePosition` (with its `stops` filled) plus the derived `break_even_price: float`, `status: BreakEvenStatus`, `status_reason: str | None` and `creates_standalone_stop: bool` (the "BE" action would create a standalone stop: no stop and no take-profit). Mapped 1:1 to `DerivativePositionResponse`.
+
+## `StopChange`
+
+| Field | Type | Notes |
+|---|---|---|
+| `order_id` | str | the moved or created stop |
+| `previous_price` | float \| None | None when created |
+| `new_price` | float | the break-even price |
 
 ## `BreakEvenResult`
+
+Returned only on success; every refusal or broker rejection raises an exception mapped to an HTTP error (contract).
 
 | Field | Type | Notes |
 |---|---|---|
 | `net_position_id` | str | |
-| `outcome` | `BreakEvenOutcome` | |
 | `break_even_price` | float | |
-| `updated_stops` | list[`StopChange`] | `order_id`, `previous_price` (None if created), `new_price`, `ok`, `error` |
-| `message` | str \| None | first broker reason on failure; on the take-profit double failure, states that the take-profit was lost and its price |
+| `stop` | `StopChange` | the single stop change |
 | `standalone_stop_created` | bool | a standalone stop was placed (FR-007c warning shown from this flag, not from the GET one) |
 
 ## Rules (`services/break_even_service.py`)
@@ -97,12 +104,12 @@ A `DerivativePosition` (with its `stops` filled) plus the derived `break_even_pr
 - Protective stops: open orders of the derivatives account with `status == OrderStatus.WORKING`, same `uic` and `asset_type`, closing side, `open_order_type` in the explicit set {`STOP`, `STOP_IF_TRADED`, `STOP_LIMIT`} (module constant `PROTECTIVE_STOP_TYPES`; `LIMIT` is excluded).
 - Take-profit: exactly one open order of the account with `status == OrderStatus.WORKING`, `open_order_type == OpenOrderType.LIMIT`, same `uic` and `asset_type`, closing side, `amount == position.amount`. Zero or several matches → no take-profit.
 - `status(position, be, quote)` — evaluated in this order:
-  - `not_eligible` with reason `stop size (<s>) exceeds position size (<p>)` if the stops' total amount > position amount;
-  - `protected` if the stops' total amount == position amount and every stop is at/beyond `be` in the profitable direction;
+  - `not_eligible` with reason `several stops: manage manually` if more than one protective stop;
+  - `not_eligible` with reason `stop size (<s>) differs from position size (<p>)` if the single stop's amount ≠ position amount;
+  - `protected` if the single stop is at/beyond `be` in the profitable direction;
   - `eligible` if long and `quote.bid > be`, or short and `quote.ask < be`;
-  - otherwise `not_eligible` with reason `price not beyond break-even (<be>)`;
-  - when stops cover less than the position, the reason (or a note when eligible) states `stop covers <s> of <p>`.
-- Action: stops behind `be` are patched; stops at/beyond are untouched; uncovered size → one standalone stop for it; no stop at all → OCO with the take-profit if there is one, otherwise a standalone stop.
+  - otherwise `not_eligible` with reason `price not beyond break-even (<be>)`.
+- Action (only when `eligible`): one stop → PATCH it to `be`; no stop → OCO with the take-profit if there is one, otherwise a standalone stop. Exactly one stop change per action.
 - Take-profit replacement (inside the per-position lock): cancel TP → if the cancel fails, stop, place nothing, re-read and return `rejected`; place OCO (TP + stop) → if it fails, re-place the original TP; if that also fails, return `rejected` with a message stating the take-profit was lost (price included) and log at error level.
 
 ## State transitions (per position, per action)
@@ -110,5 +117,4 @@ A `DerivativePosition` (with its `stops` filled) plus the derived `break_even_pr
 ```
 not_eligible ──(price moves beyond BE)──▶ eligible ──(BE click, success)──▶ protected
 eligible ──(BE click, rejected / price moved back)──▶ eligible | not_eligible (unchanged stops)
-eligible ──(BE click, partial)──▶ eligible (remaining stops behind BE, retry allowed)
 ```
