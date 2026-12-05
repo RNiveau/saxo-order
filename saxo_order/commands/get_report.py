@@ -77,10 +77,16 @@ async def get_report(ctx: Context, from_date: str, update_gsheet: bool):
                     long_term_comment = click.prompt(
                         "Long term comment ?", type=str, default=""
                     )
-                    gsheet_client.append_long_term_row(
-                        gsheet_client.get_appended_row(result),
-                        long_term_comment,
-                    )
+                    base_row = gsheet_client.get_appended_row(result)
+                    try:
+                        gsheet_client.append_long_term_row(
+                            base_row, long_term_comment
+                        )
+                    except Exception as e:
+                        print(
+                            f"Order created at line {base_row} but the "
+                            f"long-term row could not be written: {e}"
+                        )
             else:
                 line_to_update = click.prompt(
                     "Which line needs to be updated ?", type=int

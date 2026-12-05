@@ -1,3 +1,4 @@
+from datetime import datetime
 from unittest.mock import MagicMock
 
 import pytest
@@ -11,7 +12,8 @@ from api.dependencies import (
 from api.main import app
 from api.services.binance_report_service import BinanceReportService
 from api.services.ouinex_report_service import OuinexReportService
-from api.services.report_service import ReportService
+from api.services.report_service import LongTermSheetError, ReportService
+from model import Direction, ReportOrder
 
 client = TestClient(app)
 
@@ -78,3 +80,69 @@ class TestReportRouting:
         saxo.get_orders_report.assert_called_once_with("12345", "2024-01-01")
         binance.get_orders_report.assert_not_called()
         ouinex.get_orders_report.assert_not_called()
+
+
+def _create_payload(account_id: str) -> dict:
+    return {
+        "account_id": account_id,
+        "from_date": "2024-01-01",
+        "order_index": 0,
+        "strategy": "YOLO",
+        "signal": "NONE",
+        "long_term": True,
+        "long_term_comment": "Première zone mensuel",
+    }
+
+
+class TestCreateLongTerm:
+    def test_long_term_rejected_for_non_saxo_account(
+        self, mock_report_services
+    ):
+        _, binance, _ = mock_report_services
+
+        response = client.post(
+            "/api/report/gsheet/create", json=_create_payload("binance_main")
+        )
+
+        assert response.status_code == 400
+        binance.create_gsheet_order.assert_not_called()
+
+    def test_long_term_forwarded_to_saxo_service(self, mock_report_services):
+        saxo, _, _ = mock_report_services
+        saxo.get_orders_report.return_value = [
+            ReportOrder(
+                code="ai:xpar",
+                price=180,
+                date=datetime(2024, 1, 2),
+                direction=Direction.BUY,
+            )
+        ]
+
+        response = client.post(
+            "/api/report/gsheet/create", json=_create_payload("12345")
+        )
+
+        assert response.status_code == 200
+        assert response.json()["status"] == "success"
+        kwargs = saxo.create_gsheet_order.call_args.kwargs
+        assert kwargs["long_term"] is True
+        assert kwargs["long_term_comment"] == "Première zone mensuel"
+
+    def test_long_term_failure_returns_warning(self, mock_report_services):
+        saxo, _, _ = mock_report_services
+        saxo.get_orders_report.return_value = [
+            ReportOrder(code="ai:xpar", price=180, date=datetime(2024, 1, 2))
+        ]
+        saxo.create_gsheet_order.side_effect = LongTermSheetError(
+            "Order created at line 57"
+        )
+
+        response = client.post(
+            "/api/report/gsheet/create", json=_create_payload("12345")
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "status": "warning",
+            "message": "Order created at line 57",
+        }

@@ -256,8 +256,9 @@ class ReportService:
         )
 
         if long_term:
-            base_row = self.gsheet_client.get_appended_row(result)
+            base_row: Optional[int] = None
             try:
+                base_row = self.gsheet_client.get_appended_row(result)
                 await asyncio.to_thread(
                     self.gsheet_client.append_long_term_row,
                     base_row,

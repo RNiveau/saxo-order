@@ -436,7 +436,7 @@ function OrderModal({
       }
 
       if (positionType === 'open') {
-        await reportService.createGSheetOrder({
+        const response = await reportService.createGSheetOrder({
           account_id: accountId,
           from_date: fromDate,
           order_index: orderIndex,
@@ -448,6 +448,9 @@ function OrderModal({
           long_term: isSaxoAccount && longTerm,
           long_term_comment: isSaxoAccount && longTerm ? longTermComment || undefined : undefined,
         });
+        if (response.status === 'warning') {
+          window.alert(response.message);
+        }
       } else {
         // Update mode
         if (!lineNumber) {

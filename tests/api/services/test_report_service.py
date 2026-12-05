@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from api.services.report_service import LongTermSheetError, ReportService
+from client.gsheet_client import GSheetClient
 from model import (
     Account,
     AssetType,
@@ -25,7 +26,7 @@ def _make_service() -> ReportService:
     service.gsheet_client.create_order.return_value = {
         "updates": {"updatedRange": "'Liste d’ordre'!A57:AP57"}
     }
-    service.gsheet_client.get_appended_row.return_value = 57
+    service.gsheet_client.get_appended_row = GSheetClient.get_appended_row
     service._find_account = AsyncMock(  # type: ignore[method-assign]
         return_value=Account("key", "Compte Titre")
     )

@@ -409,12 +409,21 @@ class GSheetClient:
     def append_long_term_row(
         self, base_row: int, comment: Optional[str] = None
     ) -> Any:
-        return (
+        sheet = f"'{self.long_term_sheet_name}'"
+        used_rows = (
+            self.client.spreadsheets()
+            .values()
+            .get(spreadsheetId=self.spreadsheet_id, range=f"{sheet}!C:C")
+            .execute()
+            .get("values", [])
+        )
+        target_row = len(used_rows) + 1
+        result = (
             self.client.spreadsheets()
             .values()
             .append(
                 spreadsheetId=self.spreadsheet_id,
-                range=f"'{self.long_term_sheet_name}'!C:M",
+                range=f"{sheet}!C{target_row}:M{target_row}",
                 valueInputOption="USER_ENTERED",
                 insertDataOption="INSERT_ROWS",
                 body={
@@ -423,6 +432,13 @@ class GSheetClient:
             )
             .execute()
         )
+        updated_range = result["updates"]["updatedRange"]
+        if f"!C{target_row}:" not in updated_range:
+            raise ValueError(
+                f"Long-term row written at {updated_range} instead of "
+                f"C{target_row}"
+            )
+        return result
 
     def _generate_etf_dca_row(
         self, transaction: TradeRepublicTransaction, row_number: int

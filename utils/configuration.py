@@ -123,9 +123,7 @@ class Configuration:
 
     @property
     def long_term_sheet_name(self) -> str:
-        return self.config.get(
-            "long_term_sheet_name", "Portefeuille investissement"
-        )
+        return self.config["long_term_sheet_name"]
 
     @property
     def gsheet_creds_path(self) -> str:

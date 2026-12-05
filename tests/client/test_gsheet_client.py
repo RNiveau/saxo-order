@@ -2,6 +2,8 @@ from datetime import datetime
 from typing import Any, Dict
 from unittest.mock import MagicMock
 
+import pytest
+
 from client.gsheet_client import GSheetClient
 from model import (
     Account,
@@ -464,14 +466,29 @@ class TestLongTermRow:
 
         assert row[-1] == ""
 
-    def test_append_long_term_row_targets_long_term_tab(self):
+    def _mock_sheet(self, client, used_rows: int, written_range: str):
+        values = client.client.spreadsheets().values()
+        values.get().execute.return_value = {"values": [["x"]] * used_rows}
+        values.append().execute.return_value = {
+            "updates": {"updatedRange": written_range}
+        }
+        return values
+
+    def test_append_long_term_row_after_last_used_row(self):
         client = MockLongTermGsheetClient()
+        values = self._mock_sheet(
+            client, 30, "'Portefeuille investissement'!C31:M31"
+        )
 
         client.append_long_term_row(42, "comment")
 
-        call_kwargs = (
-            client.client.spreadsheets().values().append.call_args.kwargs
-        )
-        assert call_kwargs["range"] == "'Portefeuille investissement'!C:M"
+        call_kwargs = values.append.call_args.kwargs
+        assert call_kwargs["range"] == "'Portefeuille investissement'!C31:M31"
         assert call_kwargs["valueInputOption"] == "USER_ENTERED"
-        assert len(call_kwargs["body"]["values"]) == 1
+
+    def test_append_long_term_row_misplaced_raises(self):
+        client = MockLongTermGsheetClient()
+        self._mock_sheet(client, 30, "'Portefeuille investissement'!A31:K31")
+
+        with pytest.raises(ValueError, match="instead of C31"):
+            client.append_long_term_row(42, "comment")
