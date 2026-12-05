@@ -80,6 +80,9 @@ From a position row, the trader clicks the instrument name to open the existing 
 
 ### Edge Cases
 
+- **Stops covering less than the position** (e.g. scaled in from 2 to 3 lots, stop still for 2): the position is not shown as protected; the reason states the covered size ("stop covers 2 of 3"). The "BE" action moves the existing stops and creates a stop for the uncovered size (standalone, FR-007c warning).
+- **Stops larger than the position** (e.g. partial manual close from 2 to 1 lot, stop still for 2): a triggered stop would open a reverse position. The "BE" action is disabled with the reason "stop size (2) exceeds position size (1)"; the trader fixes the stop manually.
+- **Take-profit filled while the "BE" action replaces it**: if cancelling the take-profit fails, nothing is placed and the position is re-read; the outcome is a rejection with the broker reason.
 - **Several stop orders on the same position** (e.g. partial stops): all stop orders protecting the position are moved to break-even; if one fails the row reports a partial success naming which one failed.
 - **Position scaled in several times** (multiple fills on the same instrument and direction): the break-even price is the size-weighted average entry price of the net position.
 - **Price crosses back through entry between display and click**: the action is re-validated against the latest price at execution time and refused with "price no longer beyond entry" rather than placing a stop that triggers immediately.
@@ -138,7 +141,7 @@ From a position row, the trader clicks the instrument name to open the existing 
 - The trader is the sole user; no permission model beyond the existing application access is needed.
 - Moving a stop to break-even modifies the existing stop order rather than cancelling and re-creating it, so the position is never unprotected during the change. Under real-time netting Saxo cannot relate an order to a position: a created stop is either one leg of an OCO with the take-profit, or a standalone stop. A standalone stop is not cancelled when the position is closed by another order (manual close) and could then open a reverse position; this risk is accepted by the owner and surfaced in the UI (FR-007c).
 - No confirmation dialog: the user explicitly asked for a single click; safety comes from FR-007/FR-008/FR-009 (never loosen a stop, never place a stop that triggers immediately).
-- Take-profit / limit orders attached to the position are not modified.
+- Take-profit / limit orders of the position are not modified, except in the no-stop case of FR-007b, where the single take-profit is replaced by an identical take-profit paired as OCO with the new stop.
 - No new persistence is introduced: positions and orders are read live from the broker.
 
 ## Out of Scope

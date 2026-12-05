@@ -82,3 +82,4 @@ class BreakEvenResult:
     break_even_price: float
     updated_stops: List[StopChange] = field(default_factory=list)
     message: Optional[str] = None
+    standalone_stop_created: bool = False

@@ -274,28 +274,34 @@ class SaxoClient:
             f"{self.configuration.saxo_url}port/v1/orders/me/",
             {"$top": 100},
         )
-        return [
-            OpenOrder(
-                order_id=str(order["OrderId"]),
-                account_key=order["AccountKey"],
-                uic=order["Uic"],
-                asset_type=order["AssetType"],
-                direction=Direction.get_value(order["BuySell"]),
-                open_order_type=self._to_open_order_type(
-                    order["OpenOrderType"]
-                ),
-                price=order["Price"],
-                amount=order["Amount"],
-                status=self._to_order_status(order.get("Status", "")),
-                duration_type=order.get("Duration", {}).get(
-                    "DurationType", ""
-                ),
-                expiration=order.get("Duration", {}).get("ExpirationDateTime"),
-                limit_price=order.get("StopLimitPrice"),
-            )
-            for order in orders
-            if "Price" in order
-        ]
+        open_orders = []
+        for order in orders:
+            try:
+                open_orders.append(self._to_open_order(order))
+            except (KeyError, ValueError) as e:
+                self.logger.warning(
+                    f"Skip open order {order.get('OrderId')} "
+                    f"({order.get('BuySell')}, {order.get('AccountKey')}): "
+                    f"unexpected shape, {e!r}"
+                )
+        return open_orders
+
+    def _to_open_order(self, order: Dict) -> OpenOrder:
+        duration = order.get("Duration", {})
+        return OpenOrder(
+            order_id=str(order["OrderId"]),
+            account_key=order["AccountKey"],
+            uic=order["Uic"],
+            asset_type=order["AssetType"],
+            direction=Direction.get_value(order["BuySell"]),
+            open_order_type=self._to_open_order_type(order["OpenOrderType"]),
+            price=order["Price"],
+            amount=order["Amount"],
+            status=self._to_order_status(order.get("Status", "")),
+            duration_type=duration.get("DurationType", ""),
+            expiration=duration.get("ExpirationDateTime"),
+            limit_price=order.get("StopLimitPrice"),
+        )
 
     async def get_positions(self) -> List[Dict]:
         response = await self._request(

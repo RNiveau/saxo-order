@@ -687,6 +687,19 @@ class TestDerivativePositions:
         assert limit.open_order_type == "Limit"
         assert pending_child.status == "NotWorking"
 
+    async def test_malformed_open_order_is_skipped_not_fatal(self):
+        orders = _load("saxo_open_orders_cfd.json")
+        del orders["Data"][1]["Uic"]
+        orders["Data"][2]["BuySell"] = "Unknown"
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, json=orders)
+
+        async with build_client(handler) as client:
+            open_orders = await client.get_open_orders()
+
+        assert [o.order_id for o in open_orders] == ["5001", "5004"]
+
     async def test_open_orders_follow_pagination(self):
         first_page = {
             "Data": _load("saxo_open_orders_cfd.json")["Data"][:2],
