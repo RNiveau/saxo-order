@@ -100,7 +100,7 @@ As a trader filling in the "create journal entry" form, when I pick a strategy t
 
 ### User Story 7 - Flag a new position as a long-term investment (Priority: P2)
 
-As a trader, when I journal a new position that is a long-term investment (e.g. a buy on a monthly zone, a first position on the weekly MM20), I want to tick an "Investissement long terme" checkbox in the create-journal pop-up so that the position also appears in the "Portefeuille investissement" tab of my Google Sheet, without me having to copy the values by hand and without the two tabs ever drifting apart.
+As a trader, when I journal a new position that is a long-term investment (e.g. a buy on a monthly zone, a first position on the weekly MM20), I want to tick an "Investissement long terme" checkbox in the create-journal pop-up so that the position also appears in the "Portefeuille investissement" tab of my Google Sheet, without me having to copy the values by hand and without the two tabs ever drifting apart. This option only exists for Saxo accounts.
 
 **Why this priority**: The "Portefeuille investissement" tab is the trader's consolidated view of the long-term portfolio (invested amount vs objective, gains per line). Today it is maintained by hand, which duplicates data already written to the "Liste d’ordre" journal and lets the two tabs diverge. It is an extension of the create flow (US2), not a prerequisite for it.
 
@@ -108,15 +108,16 @@ As a trader, when I journal a new position that is a long-term investment (e.g. 
 
 **Acceptance Scenarios**:
 
-1. **Given** the create-journal pop-up is open, **When** it is displayed, **Then** an "Investissement long terme" checkbox is shown, unticked by default.
-2. **Given** the checkbox is ticked, **When** the trader submits the create flow, **Then** the "Liste d’ordre" row is created exactly as in US2 **and** one new row is appended to the "Portefeuille investissement" tab.
-3. **Given** a "Portefeuille investissement" row was created, **When** it is inspected in the sheet, **Then** every filled cell (C→M) is a formula referencing the corresponding "Liste d’ordre" row (title, entry date, entry price EUR, entry price in original currency, entry total, exit date, exit price EUR, exit price in original currency, exit total, gain, comment) — no value is duplicated.
-4. **Given** the position is still open, **When** the "Portefeuille investissement" row is displayed, **Then** the exit columns (date de sortie, prix de sortie €/$, total sortie, gain) are empty — not `0`, not an error.
-5. **Given** the order is in EUR, **When** the row is displayed, **Then** the "$" price columns are empty.
-6. **Given** a long-term position whose "Liste d’ordre" row is later closed through the update flow (US3), **When** the close is persisted, **Then** the "Portefeuille investissement" row shows the exit date, exit prices, exit total and gain automatically, because its formulas read the closing columns of the base row; the update flow does not write to "Portefeuille investissement".
-7. **Given** a correction is made later on the "Liste d’ordre" row (by hand or through US3), **When** the "Portefeuille investissement" tab is displayed, **Then** it reflects the corrected values without any action.
-8. **Given** the checkbox is unticked, **When** the trader submits the create flow, **Then** nothing is written to "Portefeuille investissement" (US2 behaviour unchanged).
-9. **Given** the checkbox is ticked and the "Liste d’ordre" write fails, **When** the error is surfaced, **Then** no row is written to "Portefeuille investissement".
+1. **Given** the create-journal pop-up is open on a Saxo account, **When** it is displayed, **Then** an "Investissement long terme" checkbox is shown, unticked by default; on a Binance or Ouinex account the checkbox is not shown.
+2. **Given** the checkbox is ticked, **When** the pop-up is displayed, **Then** a "Commentaire long terme" free-text field is shown, distinct from the journal comment.
+3. **Given** the checkbox is ticked, **When** the trader submits the create flow, **Then** the "Liste d’ordre" row is created exactly as in US2 **and** one new row is appended to the "Portefeuille investissement" tab.
+4. **Given** a "Portefeuille investissement" row was created, **When** it is inspected in the sheet, **Then** cells C→L are formulas referencing the corresponding "Liste d’ordre" row (title, entry date, entry price EUR, entry price in original currency, entry total, exit date, exit price EUR, exit price in original currency, exit total, gain) — no value is duplicated — and cell M holds the long-term comment typed by the trader (own data of this tab, not a copy).
+5. **Given** the position is still open, **When** the "Portefeuille investissement" row is displayed, **Then** the exit columns (date de sortie, prix de sortie €/$, total sortie, gain) are empty — not `0`, not an error.
+6. **Given** the order is in EUR, **When** the row is displayed, **Then** the "$" price columns are empty.
+7. **Given** a long-term position whose "Liste d’ordre" row is later closed through the update flow (US3), **When** the close is persisted, **Then** the "Portefeuille investissement" row shows the exit date, exit prices, exit total and gain automatically, because its formulas read the closing columns of the base row; the update flow does not write to "Portefeuille investissement".
+8. **Given** a correction is made later on the "Liste d’ordre" row (by hand or through US3), **When** the "Portefeuille investissement" tab is displayed, **Then** it reflects the corrected values without any action.
+9. **Given** the checkbox is unticked, **When** the trader submits the create flow, **Then** nothing is written to "Portefeuille investissement" (US2 behaviour unchanged).
+10. **Given** the checkbox is ticked and the "Liste d’ordre" write fails, **When** the error is surfaced, **Then** no row is written to "Portefeuille investissement".
 
 ---
 
@@ -177,11 +178,12 @@ As a power user / script author, I want the same reporting and journaling capabi
 - **FR-019**: System MUST NOT modify the signal field when the user selects a strategy that is not in the canonical mapping; the existing signal value (chosen or empty) is preserved.
 - **FR-020**: System MUST show, in the web UI create-journal pop-up only (not in the update pop-up), an "Investissement long terme" checkbox, unticked by default.
 - **FR-021**: When the checkbox is ticked, the system MUST, after successfully creating the "Liste d’ordre" row, append exactly one row to the "Portefeuille investissement" tab of the same spreadsheet.
-- **FR-022**: Every cell written to the "Portefeuille investissement" row MUST be a formula referencing the newly created "Liste d’ordre" row; the system MUST NOT copy any literal value (price, quantity, date, name, comment) into that tab. Column mapping ("Portefeuille investissement" ← "Liste d’ordre"): C Titre ← A (name); D Date entrée ← U (entry date); E Prix entrée € ← C (EUR price); F Prix entrée $ ← D (original-currency price, empty when EUR); G Total entrée ← F (EUR total); H Date sortie ← AB (exit date); I Prix de sortie € ← W (exit EUR price); J Prix de sortie $ ← X (exit original-currency price); K Total sortie ← Z (exit EUR total); L Gain ← AG (gain); M Commentaire ← AP (comment). Columns A and B (the tab's summary block) MUST NOT be written.
-- **FR-023**: Formulas referencing a cell that is empty on the base row (exit columns of an open position, "$" columns of a EUR order, empty comment) MUST render as an empty cell.
+- **FR-022**: Every cell C→L written to the "Portefeuille investissement" row MUST be a formula referencing the newly created "Liste d’ordre" row; the system MUST NOT copy any literal value (price, quantity, date, name, comment) into that tab. Column mapping ("Portefeuille investissement" ← "Liste d’ordre"): C Titre ← A (name); D Date entrée ← U (entry date); E Prix entrée € ← C (EUR price); F Prix entrée $ ← D (original-currency price, empty when EUR); G Total entrée ← F (EUR total); H Date sortie ← AB (exit date); I Prix de sortie € ← W (exit EUR price); J Prix de sortie $ ← X (exit original-currency price); K Total sortie ← Z (exit EUR total); L Gain ← AG (gain). Column M Commentaire holds the dedicated long-term comment entered in the pop-up (a literal value, distinct from the "Liste d’ordre" comment AP; empty if not provided). Columns A and B (the tab's summary block) MUST NOT be written.
+- **FR-023**: Formulas referencing a cell that is empty on the base row (exit columns of an open position, "$" columns of a EUR order) MUST render as an empty cell.
 - **FR-024**: Closing or adjusting a position through the update flow (US3) MUST NOT write to "Portefeuille investissement": the long-term row is updated by its formulas only.
 - **FR-025**: The "Portefeuille investissement" tab name MUST be configurable, defaulting to "Portefeuille investissement" (same pattern as the Trade Republic "ETF / DCA" tab).
-- **FR-026**: The long-term option MUST be available for every provider sharing the create flow (Saxo, Binance, Ouinex) and in the CLI create flow (yes/no prompt, default "no"), to keep FR-012 parity.
+- **FR-026**: The long-term option MUST be limited to Saxo accounts: the checkbox is hidden for Binance/Ouinex accounts and the API MUST reject `long_term=true` for a non-Saxo account with a 400. The Saxo CLI create flow MUST offer the same option (yes/no prompt, default "no", then the long-term comment), to keep FR-012 parity.
+- **FR-027**: When the checkbox is ticked, the pop-up MUST offer a "Commentaire long terme" field, distinct from the journal comment, written as-is in column M of the "Portefeuille investissement" row.
 
 ### Key Entities
 
@@ -190,7 +192,7 @@ As a power user / script author, I want the same reporting and journaling capabi
 - **Strategy / Signal**: Controlled vocabularies (enums) describing the trader's reason for entering the trade. Required at journal creation time.
 - **Taxes**: Per-order fee/tax structure (broker cost + regulatory tax) computed for stocks only and persisted to the journal alongside the order.
 - **Journal Row (Google Sheets)**: The persisted representation of a position in the trader's external journal. Holds order data (in original currency and EUR), risk-management fields (stop, objective, strategy, signal, comment), computed taxes, and lifecycle status (open / closed / stopped / BE-stopped).
-- **Long-term Portfolio Row (Google Sheets, "Portefeuille investissement")**: A view of a "Liste d’ordre" row restricted to entry/exit/gain/comment, made only of formulas pointing to that base row. It holds no data of its own; the base row is the single source of truth.
+- **Long-term Portfolio Row (Google Sheets, "Portefeuille investissement")**: A view of a "Liste d’ordre" row restricted to entry/exit/gain, made of formulas pointing to that base row, plus its own long-term comment. Apart from that comment it holds no data of its own; the base row is the single source of truth.
 - **Period Summary**: Aggregate over the reported orders — total count, buy/sell breakdown, EUR volume, total fees — recomputed from the displayed orders.
 
 ## Success Criteria *(mandatory)*
@@ -205,7 +207,7 @@ As a power user / script author, I want the same reporting and journaling capabi
 - **SC-006**: The CLI and the UI produce equivalent results for the same input (same account, same start date) — same orders, same EUR conversions, same journal rows.
 - **SC-007**: An empty result set and a broker/Sheets failure are each surfaced with a clear, distinct user-facing message (no silent failures).
 - **SC-008**: For each of the three strategies "Bougie de 9h", "Intraday", and "Congestion", selecting the strategy in the create-journal form pre-fills the signal with its canonical value ("Breakout 5m", "Breakout h1", "Breakout daily" respectively) in 100% of attempts, and the manually overridden signal is the one persisted when the user changes it before submitting.
-- **SC-009**: Creating a journal entry with "Investissement long terme" ticked writes exactly one row to "Liste d’ordre" and exactly one row to "Portefeuille investissement", and 100% of the cells written to the latter are formulas referencing the former.
+- **SC-009**: Creating a journal entry with "Investissement long terme" ticked writes exactly one row to "Liste d’ordre" and exactly one row to "Portefeuille investissement", and 100% of the cells C→L written to the latter are formulas referencing the former.
 - **SC-010**: After closing a long-term position through the update flow, the "Portefeuille investissement" row shows the exit data and gain with zero write to that tab.
 
 ## Assumptions
@@ -215,7 +217,7 @@ As a power user / script author, I want the same reporting and journaling capabi
 - The CLI is run by a single user on a trusted workstation with valid Saxo and Google credentials; multi-tenant authentication is out of scope for the CLI.
 - Account selection in the UI uses the same authenticated user profile as the rest of the app; no separate login flow is part of this feature.
 - The trader is responsible for selecting the correct journal row when updating; the feature does not auto-match orders to existing journal rows.
-- The "Portefeuille investissement" tab already exists with the layout: A–B summary block (managed by the trader), C Titre, D Date entrée, E Prix entrée €, F Prix entrée $, G Total entrée, H Date sortie, I Prix de sortie €, J Prix de sortie $, K Total sortie, L Gain, M Commentaire. New long-term rows are appended after the last used row; ordering (e.g. alphabetical by title) is left to the trader.
+- The "Portefeuille investissement" tab already exists with the layout: A–B summary block (managed by the trader), C Titre, D Date entrée, E Prix entrée €, F Prix entrée $, G Total entrée, H Date sortie, I Prix de sortie €, J Prix de sortie $, K Total sortie, L Gain, M Commentaire. New long-term rows are appended at the end of the tab (validated 2026-12-05); ordering (e.g. alphabetical by title) is left to the trader.
 - Gain on the long-term tab is the base row's gain column (AG), i.e. exit total minus entry total, fees excluded — consistent with the values already present in the tab.
 - Regulatory taxes only apply to stocks under the current French-resident assumption baked into the tax formula; other tax regimes are out of scope.
 

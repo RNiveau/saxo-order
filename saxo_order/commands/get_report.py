@@ -41,6 +41,7 @@ async def get_report(ctx: Context, from_date: str, update_gsheet: bool):
     gsheet_client = GSheetClient(
         key_path=configuration.gsheet_creds_path,
         spreadsheet_id=configuration.spreadsheet_id,
+        long_term_sheet_name=configuration.long_term_sheet_name,
     )
     if len(orders) == 0:
         print("No order to report")
@@ -67,9 +68,19 @@ async def get_report(ctx: Context, from_date: str, update_gsheet: bool):
                         "calculate_currency must return a ReportOrder for "
                         "a ReportOrder input"
                     )
-                gsheet_client.create_order(
+                result = gsheet_client.create_order(
                     account=account, order=report_order, original_order=order
                 )
+                if click.prompt(
+                    "Is it a long term investment ?", type=bool, default=False
+                ):
+                    long_term_comment = click.prompt(
+                        "Long term comment ?", type=str, default=""
+                    )
+                    gsheet_client.append_long_term_row(
+                        gsheet_client.get_appended_row(result),
+                        long_term_comment,
+                    )
             else:
                 line_to_update = click.prompt(
                     "Which line needs to be updated ?", type=int

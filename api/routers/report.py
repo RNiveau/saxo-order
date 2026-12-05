@@ -216,7 +216,17 @@ async def create_gsheet_order(
 
         order = orders[request.order_index]
 
-        # Create in Google Sheets
+        long_term_kwargs: dict = {}
+        if request.long_term:
+            if not isinstance(report_service, ReportService):
+                raise ValueError(
+                    "Long-term investment is only available for Saxo accounts"
+                )
+            long_term_kwargs = {
+                "long_term": True,
+                "long_term_comment": request.long_term_comment,
+            }
+
         await _create_gsheet_order(
             report_service,
             account_id=request.account_id,
@@ -226,6 +236,7 @@ async def create_gsheet_order(
             strategy=request.strategy,
             signal=request.signal,
             comment=request.comment,
+            **long_term_kwargs,
         )
 
         return {

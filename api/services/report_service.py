@@ -13,6 +13,10 @@ from utils.logger import Logger
 logger = Logger.get_logger("report_service")
 
 
+class LongTermSheetError(Exception):
+    pass
+
+
 class ReportService:
     """Service for handling trading report operations."""
 
@@ -23,6 +27,7 @@ class ReportService:
         self.gsheet_client = GSheetClient(
             key_path=configuration.gsheet_creds_path,
             spreadsheet_id=configuration.spreadsheet_id,
+            long_term_sheet_name=configuration.long_term_sheet_name,
         )
         # Cache for report data with 5 min TTL
         self._report_cache: TTLCache[str, List[ReportOrder]] = TTLCache(
@@ -192,6 +197,8 @@ class ReportService:
         strategy: Strategy = None,  # type: ignore
         signal: Signal = None,  # type: ignore
         comment: Optional[str] = None,
+        long_term: bool = False,
+        long_term_comment: Optional[str] = None,
     ):
         """
         Create a new order entry in Google Sheets.
@@ -204,6 +211,9 @@ class ReportService:
             strategy: Trading strategy (required)
             signal: Trading signal (required)
             comment: Additional comment
+            long_term: Also append a row referencing the journal row in the
+                long-term portfolio tab
+            long_term_comment: Comment of the long-term portfolio row
 
         Raises:
             ValueError: If strategy or signal is not provided
@@ -238,12 +248,28 @@ class ReportService:
             )
 
         # Create in Google Sheets
-        await asyncio.to_thread(
+        result = await asyncio.to_thread(
             self.gsheet_client.create_order,
             account=account,
             order=report_order,
             original_order=order,
         )
+
+        if long_term:
+            base_row = self.gsheet_client.get_appended_row(result)
+            try:
+                await asyncio.to_thread(
+                    self.gsheet_client.append_long_term_row,
+                    base_row,
+                    long_term_comment,
+                )
+            except Exception as e:
+                raise LongTermSheetError(
+                    f"Order created at line {base_row} of "
+                    f"'{self.gsheet_client.sheet_name}' but the row could "
+                    f"not be added to "
+                    f"'{self.gsheet_client.long_term_sheet_name}': {e}"
+                ) from e
 
     async def update_gsheet_order(
         self,

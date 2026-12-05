@@ -1,4 +1,5 @@
 import locale
+import re
 from datetime import datetime
 from typing import Any, List, Optional
 
@@ -29,6 +30,7 @@ class GSheetClient:
         key_path: str,
         spreadsheet_id: str,
         trade_republic_sheet_name: str = "ETF / DCA",
+        long_term_sheet_name: str = "Portefeuille investissement",
     ) -> None:
         credentials = Credentials.from_service_account_file(
             key_path, scopes=["https://www.googleapis.com/auth/spreadsheets"]
@@ -37,6 +39,7 @@ class GSheetClient:
         self.spreadsheet_id = spreadsheet_id
         self.sheet_name = "Liste d’ordre"
         self.trade_republic_sheet_name = trade_republic_sheet_name
+        self.long_term_sheet_name = long_term_sheet_name
 
     def _get_sheet_id(self):
         spreadsheet = (
@@ -341,10 +344,7 @@ class GSheetClient:
             .execute()
         )
 
-        new_row_index = (
-            int(result["updates"]["updatedRange"].split(":")[0].split("A")[1])
-            - 1
-        )
+        new_row_index = self.get_appended_row(result) - 1
         sheet_id = self._get_sheet_id()
         background_color = (
             None
@@ -374,6 +374,55 @@ class GSheetClient:
             spreadsheetId=self.spreadsheet_id, body={"requests": requests}
         ).execute()
         return result
+
+    @staticmethod
+    def get_appended_row(append_result: Any) -> int:
+        updated_range = append_result["updates"]["updatedRange"]
+        match = re.search(r"!\$?[A-Z]+\$?(\d+)", updated_range)
+        if match is None:
+            raise ValueError(f"Cannot read row from range '{updated_range}'")
+        return int(match.group(1))
+
+    def _generate_long_term_row(
+        self, base_row: int, comment: Optional[str]
+    ) -> List:
+        def ref(column: str) -> str:
+            return f"'{self.sheet_name}'!{column}{base_row}"
+
+        def optional_ref(column: str) -> str:
+            return f'=IF(ISBLANK({ref(column)}),"",{ref(column)})'
+
+        return [
+            f"={ref('A')}",
+            f"={ref('U')}",
+            f"={ref('C')}",
+            optional_ref("D"),
+            f"={ref('F')}",
+            optional_ref("AB"),
+            optional_ref("W"),
+            optional_ref("X"),
+            optional_ref("Z"),
+            optional_ref("AG"),
+            comment or "",
+        ]
+
+    def append_long_term_row(
+        self, base_row: int, comment: Optional[str] = None
+    ) -> Any:
+        return (
+            self.client.spreadsheets()
+            .values()
+            .append(
+                spreadsheetId=self.spreadsheet_id,
+                range=f"'{self.long_term_sheet_name}'!C:M",
+                valueInputOption="USER_ENTERED",
+                insertDataOption="INSERT_ROWS",
+                body={
+                    "values": [self._generate_long_term_row(base_row, comment)]
+                },
+            )
+            .execute()
+        )
 
     def _generate_etf_dca_row(
         self, transaction: TradeRepublicTransaction, row_number: int

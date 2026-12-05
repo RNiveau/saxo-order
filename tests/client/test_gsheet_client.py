@@ -421,3 +421,57 @@ class TestAppendEtfDcaRows:
         )
 
         assert [row[3] for row in rows] == ["", "", "", ""]
+
+
+class MockLongTermGsheetClient(GSheetClient):
+    def __init__(self) -> None:
+        self.sheet_name = "Liste d’ordre"
+        self.long_term_sheet_name = "Portefeuille investissement"
+        self.spreadsheet_id = "spreadsheet-id"
+        self.client = MagicMock()
+
+
+class TestLongTermRow:
+    def test_get_appended_row(self):
+        result = {"updates": {"updatedRange": "'Liste d’ordre'!A123:AP123"}}
+
+        assert GSheetClient.get_appended_row(result) == 123
+
+    def test_row_references_base_row(self):
+        client = MockLongTermGsheetClient()
+
+        row = client._generate_long_term_row(42, "Première zone mensuel")
+
+        ref = "'Liste d’ordre'!"
+        assert row == [
+            f"={ref}A42",
+            f"={ref}U42",
+            f"={ref}C42",
+            f'=IF(ISBLANK({ref}D42),"",{ref}D42)',
+            f"={ref}F42",
+            f'=IF(ISBLANK({ref}AB42),"",{ref}AB42)',
+            f'=IF(ISBLANK({ref}W42),"",{ref}W42)',
+            f'=IF(ISBLANK({ref}X42),"",{ref}X42)',
+            f'=IF(ISBLANK({ref}Z42),"",{ref}Z42)',
+            f'=IF(ISBLANK({ref}AG42),"",{ref}AG42)',
+            "Première zone mensuel",
+        ]
+
+    def test_row_without_comment(self):
+        client = MockLongTermGsheetClient()
+
+        row = client._generate_long_term_row(42, None)
+
+        assert row[-1] == ""
+
+    def test_append_long_term_row_targets_long_term_tab(self):
+        client = MockLongTermGsheetClient()
+
+        client.append_long_term_row(42, "comment")
+
+        call_kwargs = (
+            client.client.spreadsheets().values().append.call_args.kwargs
+        )
+        assert call_kwargs["range"] == "'Portefeuille investissement'!C:M"
+        assert call_kwargs["valueInputOption"] == "USER_ENTERED"
+        assert len(call_kwargs["body"]["values"]) == 1

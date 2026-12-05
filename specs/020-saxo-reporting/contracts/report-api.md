@@ -100,11 +100,12 @@ Create a new position row in the Google Sheets journal.
   "strategy": "BREAKOUT",
   "signal": "BULLISH_ENGULFING",
   "comment": "Daily breakout after 3w consolidation",
-  "long_term": false
+  "long_term": false,
+  "long_term_comment": null
 }
 ```
 
-`long_term` (optional, default `false`, US7): when `true`, a formula-only row referencing the new "Liste d’ordre" row is also appended to the "Portefeuille investissement" tab.
+`long_term` (optional, default `false`, US7, Saxo accounts only — `400` otherwise): when `true`, a row is also appended at the end of the "Portefeuille investissement" tab; columns C→L are formulas referencing the new "Liste d’ordre" row, column M receives `long_term_comment` (optional, ignored when `long_term` is `false`).
 
 **Response 200**
 ```json
