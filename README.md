@@ -29,6 +29,17 @@ Available indexes are:
 * Nasdaq
 * Nikkei
 
+## Derivatives positions (web app)
+
+The top bar of the web app lists the open positions of the Saxo derivatives (CFD) account and moves a position's stop to break-even in one click. Configure it in `config.yml`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `derivatives_account_id` | empty (feature off) | Saxo `AccountId` of the derivatives account |
+| `break_even_offset_points` | `2` | break-even price = average entry ± this offset, rounded to the stop tick away from the entry |
+
+Without a stop, the break-even creates one: paired as OCO with the single take-profit when there is one, otherwise standalone. A standalone stop is not cancelled when the position is closed by another order: cancel it manually.
+
 ## Binance
 
 ### Available commands

@@ -13,16 +13,22 @@ from client.saxo_client import SaxoClient
 from model import (
     Account,
     ConditionalOrder,
+    DerivativePosition,
     Direction,
     OpenOrderType,
     Order,
     OrderStatus,
     OrderType,
+    ProtectiveStop,
     TriggerOrder,
 )
 from tests.utils.configuration import MockConfiguration
 from utils.configuration import Configuration
-from utils.exception import EmptyResponseException, SaxoException
+from utils.exception import (
+    EmptyResponseException,
+    OrderOutcomeUnknown,
+    SaxoException,
+)
 
 SAXO_URL = "https://saxo.test/"
 
@@ -496,7 +502,7 @@ class TestOrdersAreNeverReplayed:
             return httpx.Response(502 if len(calls) == 1 else 200, json={})
 
         async with build_client(handler) as client:
-            with pytest.raises(httpx.HTTPStatusError):
+            with pytest.raises(OrderOutcomeUnknown):
                 await client.set_order(
                     account=Account(key="account", name="account"),
                     order=_order(),
@@ -764,3 +770,227 @@ class TestAssetDetailCache:
 
         assert first == second
         assert len(requests) == 2
+
+
+def _recording_handler(requests: List[httpx.Request], body: dict):
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=body)
+
+    return handler
+
+
+class TestBreakEvenOrders:
+    async def test_modify_order_price_keeps_the_stop_duration(self):
+        requests: List[httpx.Request] = []
+        position = DerivativePosition(
+            net_position_id="211_CfdOnIndex",
+            uic=211,
+            asset_type="CfdOnIndex",
+            symbol="GER40.I",
+            description="Germany 40",
+            direction=Direction.BUY,
+            amount=2,
+            average_open_price=24150.0,
+            current_price=24238.0,
+            pnl_account_currency=0.0,
+            decimals=1,
+        )
+        stop = ProtectiveStop(
+            order_id="5001",
+            order_type=OpenOrderType.STOP_LIMIT,
+            price=24090.0,
+            amount=2,
+            direction=Direction.SELL,
+            duration_type="GoodTillDate",
+            expiration="2026-12-31T00:00:00Z",
+            limit_price=24080.0,
+        )
+
+        async with build_client(
+            _recording_handler(requests, {"OrderId": "5001"})
+        ) as client:
+            await client.modify_order_price(
+                CFD_ACCOUNT, position, stop, 24152.0, 24142.0
+            )
+
+        request = requests[0]
+        assert request.method == "PATCH"
+        assert request.url.path == "/trade/v2/orders"
+        assert json.loads(request.content) == {
+            "AccountKey": "cfd-key",
+            "OrderId": "5001",
+            "Uic": 211,
+            "AssetType": "CfdOnIndex",
+            "BuySell": "Sell",
+            "Amount": 2,
+            "OrderType": "StopLimit",
+            "OrderPrice": 24152.0,
+            "StopLimitPrice": 24142.0,
+            "OrderDuration": {
+                "DurationType": "GoodTillDate",
+                "ExpirationDateTime": "2026-12-31T00:00:00Z",
+            },
+            "ManualOrder": True,
+        }
+
+    async def test_set_stop_order(self):
+        requests: List[httpx.Request] = []
+
+        async with build_client(
+            _recording_handler(requests, {"OrderId": "9001"})
+        ) as client:
+            order_id = await client.set_stop_order(
+                CFD_ACCOUNT, 211, "CfdOnIndex", Direction.SELL, 2, 24152.0
+            )
+
+        assert order_id == "9001"
+        assert requests[0].method == "POST"
+        assert json.loads(requests[0].content) == {
+            "AccountKey": "cfd-key",
+            "Amount": 2,
+            "AssetType": "CfdOnIndex",
+            "BuySell": "Sell",
+            "OrderDuration": {"DurationType": "GoodTillCancel"},
+            "ManualOrder": True,
+            "OrderPrice": 24152.0,
+            "OrderType": "StopIfTraded",
+            "Uic": 211,
+        }
+
+    async def test_set_oco_stop_and_limit(self):
+        requests: List[httpx.Request] = []
+        body = {"Orders": [{"OrderId": "9003"}, {"OrderId": "9004"}]}
+
+        async with build_client(_recording_handler(requests, body)) as client:
+            ids = await client.set_oco_stop_and_limit(
+                CFD_ACCOUNT,
+                211,
+                "CfdOnIndex",
+                Direction.SELL,
+                2,
+                24152.0,
+                24400.0,
+                "DayOrder",
+            )
+
+        assert ids == ("9003", "9004")
+        limit, stop = json.loads(requests[0].content)["Orders"]
+        assert (limit["OrderType"], limit["OrderPrice"]) == ("Limit", 24400.0)
+        assert limit["OrderDuration"] == {"DurationType": "DayOrder"}
+        assert (stop["OrderType"], stop["OrderPrice"]) == (
+            "StopIfTraded",
+            24152.0,
+        )
+        assert stop["OrderDuration"] == {"DurationType": "GoodTillCancel"}
+        assert {limit["BuySell"], stop["BuySell"]} == {"Sell"}
+
+    async def test_cancel_orders_reports_errors_per_order(self):
+        requests: List[httpx.Request] = []
+        body = {
+            "Orders": [
+                {"OrderId": "1"},
+                {
+                    "OrderId": "2",
+                    "ErrorInfo": {
+                        "ErrorCode": "OrderNotFound",
+                        "Message": "Order not found",
+                    },
+                },
+            ]
+        }
+
+        async with build_client(_recording_handler(requests, body)) as client:
+            errors = await client.cancel_orders(CFD_ACCOUNT, ["1", "2"])
+
+        assert errors == {"1": None, "2": "Order not found"}
+        assert requests[0].method == "DELETE"
+        assert requests[0].url.path == "/trade/v2/orders/1,2"
+        assert requests[0].url.params["AccountKey"] == "cfd-key"
+
+
+class TestSetOcoOrder:
+    async def test_limit_and_stop_legs(self):
+        requests: List[httpx.Request] = []
+        limit = Order(
+            code="AI:xpar",
+            price=180.0,
+            quantity=10,
+            direction=Direction.SELL,
+            type=OrderType.OCO,
+        )
+        stop = Order(
+            code="AI:xpar",
+            price=150.0,
+            quantity=10,
+            direction=Direction.SELL,
+            type=OrderType.OCO,
+        )
+
+        async with build_client(
+            _recording_handler(
+                requests, {"Orders": [{"OrderId": "1"}, {"OrderId": "2"}]}
+            )
+        ) as client:
+            await client.set_oco_order(CFD_ACCOUNT, limit, stop, 123)
+
+        def leg(order_type: str, price: float) -> dict:
+            return {
+                "AccountKey": "cfd-key",
+                "Amount": 10,
+                "AssetType": "Stock",
+                "BuySell": "Sell",
+                "OrderDuration": {"DurationType": "GoodTillCancel"},
+                "ManualOrder": True,
+                "OrderPrice": price,
+                "OrderType": order_type,
+                "Uic": 123,
+            }
+
+        assert json.loads(requests[0].content) == {
+            "Orders": [leg("Limit", 180.0), leg("StopIfTraded", 150.0)]
+        }
+
+
+class TestOrderOutcome:
+    async def _place_oco(self, response: httpx.Response):
+        async with build_client(lambda request: response) as client:
+            await client.set_oco_stop_and_limit(
+                CFD_ACCOUNT,
+                211,
+                "CfdOnIndex",
+                Direction.SELL,
+                2,
+                24152.0,
+                24400.0,
+                "GoodTillCancel",
+            )
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            httpx.Response(
+                503,
+                json={"ErrorInfo": {"ErrorCode": "X", "Message": "busy"}},
+            ),
+            httpx.Response(502, text="<html>Bad gateway</html>"),
+            httpx.Response(200, text="<html>ok</html>"),
+        ],
+        ids=["5xx-error-info", "5xx-html", "2xx-unreadable"],
+    )
+    async def test_unknown_outcome(self, response):
+        with pytest.raises(
+            OrderOutcomeUnknown, match="check open orders before retrying"
+        ):
+            await self._place_oco(response)
+
+    async def test_4xx_error_info_is_a_definite_rejection(self):
+        response = httpx.Response(
+            400,
+            json={"ErrorInfo": {"ErrorCode": "X", "Message": "too close"}},
+        )
+
+        with pytest.raises(SaxoException, match="too close") as error:
+            await self._place_oco(response)
+
+        assert not isinstance(error.value, OrderOutcomeUnknown)

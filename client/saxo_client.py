@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import httpx
 from cachetools import LRUCache, TTLCache
@@ -18,8 +18,10 @@ from model import (
     OpenOrder,
     OpenOrderType,
     Order,
+    OrderDurationType,
     OrderStatus,
     OrderType,
+    ProtectiveStop,
     Quote,
     ReportOrder,
     TradeLevel,
@@ -29,7 +31,11 @@ from model import (
 from model.asset import Asset
 from model.enum import Exchange
 from utils.configuration import Configuration
-from utils.exception import EmptyResponseException, SaxoException
+from utils.exception import (
+    EmptyResponseException,
+    OrderOutcomeUnknown,
+    SaxoException,
+)
 from utils.logger import Logger
 
 logger = Logger.get_logger("saxo_client")
@@ -51,6 +57,7 @@ RETRY_BACKOFF_SECONDS = 0.5
 REQUEST_TIMEOUT_SECONDS = 30.0
 MAX_LOGGED_BODY_LENGTH = 2000
 PNL_IN_BASE_CURRENCY = "ProfitLossOnTradeInBaseCurrency"
+OUTCOME_UNKNOWN = "order outcome unknown, check open orders before retrying"
 
 
 class SaxoClient:
@@ -304,7 +311,9 @@ class SaxoClient:
             price=order["Price"],
             amount=order["Amount"],
             status=self._to_order_status(order.get("Status", "")),
-            duration_type=duration.get("DurationType", ""),
+            duration_type=self._to_duration_type(
+                duration.get("DurationType", "")
+            ),
             expiration=duration.get("ExpirationDateTime"),
             limit_price=order.get("StopLimitPrice"),
         )
@@ -414,6 +423,13 @@ class SaxoClient:
     def _to_order_status(value: str) -> Union[OrderStatus, str]:
         try:
             return OrderStatus.get_value(value)
+        except ValueError:
+            return value
+
+    @staticmethod
+    def _to_duration_type(value: str) -> Union[OrderDurationType, str]:
+        try:
+            return OrderDurationType.get_value(value)
         except ValueError:
             return value
 
@@ -581,36 +597,214 @@ class SaxoClient:
         account: Account,
         limit_order: Order,
         stop_order: Order,
-        saxo_uic: str,
+        saxo_uic: str | int,
     ) -> Any:
-        saxo_limit_order = {
-            "AccountKey": account.key,
-            "Amount": limit_order.quantity,
-            "AssetType": limit_order.asset_type,
-            "BuySell": limit_order.direction,
-            "OrderDuration": {"DurationType": "GoodTillCancel"},
-            "ManualOrder": True,
-            "OrderPrice": limit_order.price,
-            "OrderType": "Limit",
-            "Uic": saxo_uic,
+        if limit_order.direction is None or stop_order.direction is None:
+            raise SaxoException("OCO orders need a direction")
+        data = {
+            "Orders": [
+                self._single_order(
+                    account,
+                    saxo_uic,
+                    limit_order.asset_type,
+                    limit_order.direction,
+                    limit_order.quantity,
+                    OpenOrderType.LIMIT,
+                    limit_order.price,
+                ),
+                self._single_order(
+                    account,
+                    saxo_uic,
+                    stop_order.asset_type,
+                    stop_order.direction,
+                    stop_order.quantity,
+                    OpenOrderType.STOP_IF_TRADED,
+                    stop_order.price,
+                ),
+            ]
         }
-        saxo_stop_order = {
+        return await self._place(data)
+
+    @staticmethod
+    def _order_duration(
+        duration_type: Union[OrderDurationType, str],
+        expiration: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        duration: Dict[str, Any] = {"DurationType": duration_type}
+        if expiration is not None:
+            duration["ExpirationDateTime"] = expiration
+        return duration
+
+    async def modify_order_price(
+        self,
+        account: Account,
+        position: DerivativePosition,
+        stop: ProtectiveStop,
+        new_price: float,
+        new_limit_price: Optional[float] = None,
+    ) -> Dict:
+        data: Dict[str, Any] = {
             "AccountKey": account.key,
-            "Amount": stop_order.quantity,
-            "AssetType": stop_order.asset_type,
-            "BuySell": stop_order.direction,
-            "OrderDuration": {"DurationType": "GoodTillCancel"},
+            "OrderId": stop.order_id,
+            "Uic": position.uic,
+            "AssetType": position.asset_type,
+            "BuySell": stop.direction,
+            "Amount": stop.amount,
+            "OrderType": stop.order_type,
+            "OrderPrice": new_price,
+            "OrderDuration": self._order_duration(
+                stop.duration_type, stop.expiration
+            ),
             "ManualOrder": True,
-            "OrderPrice": stop_order.price,
-            "OrderType": "StopIfTraded",
-            "Uic": saxo_uic,
         }
-        data = {"Orders": [saxo_limit_order, saxo_stop_order]}
+        if new_limit_price is not None:
+            data["StopLimitPrice"] = new_limit_price
+        response = await self._request(
+            "PATCH", f"{self.configuration.saxo_url}trade/v2/orders", json=data
+        )
+        self._check_order_response(response, data)
+        return response.json()
+
+    def _single_order(
+        self,
+        account: Account,
+        uic: str | int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        order_type: OpenOrderType,
+        price: float,
+        duration_type: Union[
+            OrderDurationType, str
+        ] = OrderDurationType.GOOD_TILL_CANCEL,
+        expiration: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        return {
+            "AccountKey": account.key,
+            "Amount": amount,
+            "AssetType": asset_type,
+            "BuySell": direction,
+            "OrderDuration": self._order_duration(duration_type, expiration),
+            "ManualOrder": True,
+            "OrderPrice": price,
+            "OrderType": order_type,
+            "Uic": uic,
+        }
+
+    async def _place(self, data: Dict[str, Any]) -> Dict:
         response = await self._request(
             "POST", f"{self.configuration.saxo_url}trade/v2/orders", json=data
         )
         self._check_order_response(response, data)
         return response.json()
+
+    async def set_stop_order(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        price: float,
+    ) -> str:
+        response = await self._place(
+            self._single_order(
+                account,
+                uic,
+                asset_type,
+                direction,
+                amount,
+                OpenOrderType.STOP_IF_TRADED,
+                price,
+            )
+        )
+        return str(response["OrderId"])
+
+    async def set_limit_order(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        price: float,
+        duration_type: Union[OrderDurationType, str],
+        expiration: Optional[str] = None,
+    ) -> str:
+        response = await self._place(
+            self._single_order(
+                account,
+                uic,
+                asset_type,
+                direction,
+                amount,
+                OpenOrderType.LIMIT,
+                price,
+                duration_type,
+                expiration,
+            )
+        )
+        return str(response["OrderId"])
+
+    async def set_oco_stop_and_limit(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        stop_price: float,
+        limit_price: float,
+        limit_duration_type: Union[OrderDurationType, str],
+        limit_expiration: Optional[str] = None,
+    ) -> Tuple[str, str]:
+        data = {
+            "Orders": [
+                self._single_order(
+                    account,
+                    uic,
+                    asset_type,
+                    direction,
+                    amount,
+                    OpenOrderType.LIMIT,
+                    limit_price,
+                    limit_duration_type,
+                    limit_expiration,
+                ),
+                self._single_order(
+                    account,
+                    uic,
+                    asset_type,
+                    direction,
+                    amount,
+                    OpenOrderType.STOP_IF_TRADED,
+                    stop_price,
+                ),
+            ]
+        }
+        orders = (await self._place(data))["Orders"]
+        return str(orders[0]["OrderId"]), str(orders[1]["OrderId"])
+
+    async def cancel_orders(
+        self, account: Account, order_ids: List[str]
+    ) -> Dict[str, Optional[str]]:
+        response = await self._request(
+            "DELETE",
+            f"{self.configuration.saxo_url}trade/v2/orders/"
+            f"{','.join(order_ids)}",
+            params={"AccountKey": account.key},
+        )
+        self._check_order_response(response, {"OrderIds": order_ids})
+        results: Dict[str, Optional[str]] = {
+            order_id: None for order_id in order_ids
+        }
+        for order in response.json().get("Orders", []):
+            error = order.get("ErrorInfo")
+            if error:
+                results[str(order["OrderId"])] = error.get(
+                    "Message", error.get("ErrorCode", "cancel failed")
+                )
+        return results
 
     async def get_asset_detail(
         self, saxo_uic: str | int, asset_type: str
@@ -860,6 +1054,15 @@ class SaxoClient:
         self, response: httpx.Response, payload: Dict[str, Any]
     ) -> None:
         status = response.status_code
+        if status < 400:
+            try:
+                response.json()
+            except ValueError:
+                raise OrderOutcomeUnknown(
+                    f"{OUTCOME_UNKNOWN}: HTTP {status} with an unreadable "
+                    "body: "
+                    f"{response.text[:MAX_LOGGED_BODY_LENGTH]!r}"
+                )
         if status < 400 or status == 401:
             self._check_response(response)
             return
@@ -870,6 +1073,8 @@ class SaxoClient:
             f"X-Correlation={correlation}, body={body!r}, payload={payload}"
         )
         message = f"HTTP {status} (X-Correlation={correlation})"
+        if status >= 500:
+            raise OrderOutcomeUnknown(f"{OUTCOME_UNKNOWN}: {message}: {body}")
         if body == "":
             raise EmptyResponseException(f"{message} with an empty body")
         try:

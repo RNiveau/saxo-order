@@ -1,6 +1,9 @@
+import asyncio
+import logging
 from typing import List, Optional
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
 from client.saxo_client import SaxoClient
@@ -13,6 +16,7 @@ from model import (
     OpenOrderType,
     OrderStatus,
     ProtectiveStop,
+    Quote,
 )
 from services.break_even_service import (
     BreakEvenService,
@@ -22,7 +26,16 @@ from services.break_even_service import (
     select_take_profit,
     tick_size_for,
 )
-from utils.exception import DerivativesAccountNotConfigured
+from utils.exception import (
+    BreakEvenInProgress,
+    BreakEvenNotAllowed,
+    BreakEvenRejected,
+    DerivativesAccountNotConfigured,
+    EmptyResponseException,
+    OrderOutcomeUnknown,
+    PositionNotFound,
+    SaxoException,
+)
 
 
 def _position(
@@ -54,6 +67,7 @@ def _stop(price: float, amount: float = 2) -> ProtectiveStop:
         order_type=OpenOrderType.STOP_IF_TRADED,
         price=price,
         amount=amount,
+        direction=Direction.SELL,
         duration_type="GoodTillCancel",
     )
 
@@ -380,3 +394,320 @@ class TestBreakEvenService:
 
         with pytest.raises(DerivativesAccountNotConfigured):
             await BreakEvenService(client, configuration).list_positions()
+
+
+LONG_ID = "211_CfdOnIndex"
+
+
+@pytest.fixture
+def be_client(client) -> MagicMock:
+    client.get_net_positions = AsyncMock(return_value=[_position()])
+    client.get_open_orders = AsyncMock(
+        return_value=[_order("5001", OpenOrderType.STOP_IF_TRADED)]
+    )
+    client.get_quote = AsyncMock(
+        return_value=Quote(bid=24237.0, ask=24238.0, market_state="Open")
+    )
+    client.modify_order_price = AsyncMock(return_value={})
+    client.set_stop_order = AsyncMock(return_value="9001")
+    client.set_limit_order = AsyncMock(return_value="9002")
+    client.set_oco_stop_and_limit = AsyncMock(return_value=("9003", "9004"))
+    client.cancel_orders = AsyncMock(return_value={"tp": None})
+    return client
+
+
+def _take_profit() -> OpenOrder:
+    order = _order("tp", OpenOrderType.LIMIT, price=24400.0)
+    order.expiration = None
+    return order
+
+
+class TestApplyBreakEven:
+    async def test_moves_the_single_stop(self, be_client, configuration):
+        result = await BreakEvenService(
+            be_client, configuration
+        ).apply_break_even(LONG_ID)
+
+        assert result.break_even_price == 24152.0
+        assert result.stop.order_id == "5001"
+        assert result.stop.previous_price == 24090.0
+        assert result.stop.new_price == 24152.0
+        assert result.standalone_stop_created is False
+        account, position, stop, price, limit = (
+            be_client.modify_order_price.await_args.args
+        )
+        assert account.key == "cfd-key"
+        assert position.net_position_id == LONG_ID
+        assert stop.order_id == "5001"
+        assert stop.duration_type == "GoodTillCancel"
+        assert (price, limit) == (24152.0, None)
+
+    async def test_stop_limit_shifts_the_limit_by_the_same_delta(
+        self, be_client, configuration
+    ):
+        stop_limit = _order("5001", OpenOrderType.STOP_LIMIT)
+        stop_limit.limit_price = 24080.0
+        be_client.get_open_orders = AsyncMock(return_value=[stop_limit])
+
+        await BreakEvenService(be_client, configuration).apply_break_even(
+            LONG_ID
+        )
+
+        *_, price, limit = be_client.modify_order_price.await_args.args
+        assert (price, limit) == (24152.0, 24142.0)
+
+    async def test_take_profit_is_replaced_by_an_oco(
+        self, be_client, configuration
+    ):
+        be_client.get_open_orders = AsyncMock(return_value=[_take_profit()])
+
+        result = await BreakEvenService(
+            be_client, configuration
+        ).apply_break_even(LONG_ID)
+
+        be_client.cancel_orders.assert_awaited_once()
+        assert be_client.cancel_orders.await_args.args[1] == ["tp"]
+        assert be_client.set_oco_stop_and_limit.await_args.args[1:] == (
+            211,
+            "CfdOnIndex",
+            Direction.SELL,
+            2,
+            24152.0,
+            24400.0,
+            "GoodTillCancel",
+            None,
+        )
+        assert result.stop.order_id == "9004"
+        assert result.stop.previous_price is None
+        assert result.standalone_stop_created is False
+        be_client.set_stop_order.assert_not_awaited()
+
+    async def test_take_profit_cancel_failure_places_nothing(
+        self, be_client, configuration
+    ):
+        be_client.get_open_orders = AsyncMock(return_value=[_take_profit()])
+        be_client.cancel_orders = AsyncMock(
+            return_value={"tp": "Order already filled"}
+        )
+
+        with pytest.raises(BreakEvenRejected, match="already filled"):
+            await BreakEvenService(be_client, configuration).apply_break_even(
+                LONG_ID
+            )
+
+        be_client.set_oco_stop_and_limit.assert_not_awaited()
+        be_client.set_stop_order.assert_not_awaited()
+
+    async def test_oco_failure_re_places_the_take_profit(
+        self, be_client, configuration
+    ):
+        be_client.get_open_orders = AsyncMock(return_value=[_take_profit()])
+        be_client.set_oco_stop_and_limit = AsyncMock(
+            side_effect=SaxoException("too close to market")
+        )
+
+        with pytest.raises(BreakEvenRejected, match="too close to market"):
+            await BreakEvenService(be_client, configuration).apply_break_even(
+                LONG_ID
+            )
+
+        assert be_client.set_limit_order.await_args.args[1:] == (
+            211,
+            "CfdOnIndex",
+            Direction.SELL,
+            2,
+            24400.0,
+            "GoodTillCancel",
+            None,
+        )
+
+    async def test_take_profit_lost_is_reported(
+        self, be_client, configuration, caplog
+    ):
+        be_client.get_open_orders = AsyncMock(return_value=[_take_profit()])
+        be_client.set_oco_stop_and_limit = AsyncMock(
+            side_effect=SaxoException("too close to market")
+        )
+        be_client.set_limit_order = AsyncMock(
+            side_effect=SaxoException("market closed")
+        )
+
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(
+                BreakEvenRejected,
+                match=r"take-profit lost \(24400\): too close to market",
+            ):
+                await BreakEvenService(
+                    be_client, configuration
+                ).apply_break_even(LONG_ID)
+
+        assert any(
+            r.levelno == logging.ERROR and "24400" in r.getMessage()
+            for r in caplog.records
+        )
+
+    @pytest.mark.parametrize(
+        "oco_error",
+        [
+            httpx.ReadTimeout("timeout"),
+            httpx.HTTPStatusError(
+                "HTTP 503",
+                request=httpx.Request("POST", "https://saxo.test/"),
+                response=httpx.Response(503),
+            ),
+            EmptyResponseException("HTTP 502 with an empty body"),
+            OrderOutcomeUnknown("HTTP 503: busy"),
+        ],
+        ids=["timeout", "5xx", "empty", "unknown"],
+    )
+    async def test_ambiguous_oco_failure_does_not_re_place_the_tp(
+        self, be_client, configuration, caplog, oco_error
+    ):
+        be_client.get_open_orders = AsyncMock(return_value=[_take_profit()])
+        be_client.set_oco_stop_and_limit = AsyncMock(side_effect=oco_error)
+
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(
+                BreakEvenRejected,
+                match=r"take-profit state unknown \(24400\)",
+            ):
+                await BreakEvenService(
+                    be_client, configuration
+                ).apply_break_even(LONG_ID)
+
+        be_client.set_limit_order.assert_not_awaited()
+        assert any(r.levelno == logging.ERROR for r in caplog.records)
+
+    async def test_without_take_profit_places_a_standalone_stop(
+        self, be_client, configuration
+    ):
+        be_client.get_open_orders = AsyncMock(return_value=[])
+
+        result = await BreakEvenService(
+            be_client, configuration
+        ).apply_break_even(LONG_ID)
+
+        assert be_client.set_stop_order.await_args.args[1:] == (
+            211,
+            "CfdOnIndex",
+            Direction.SELL,
+            2,
+            24152.0,
+        )
+        assert result.stop.order_id == "9001"
+        assert result.standalone_stop_created is True
+
+    async def test_short_checks_the_ask(self, be_client, configuration):
+        short = _position(
+            direction=Direction.SELL, entry=21020.0, current=20905.0, amount=1
+        )
+        be_client.get_net_positions = AsyncMock(return_value=[short])
+        be_client.get_open_orders = AsyncMock(return_value=[])
+        be_client.get_quote = AsyncMock(
+            return_value=Quote(bid=21017.0, ask=21019.0, market_state="Open")
+        )
+
+        with pytest.raises(BreakEvenNotAllowed, match="21018"):
+            await BreakEvenService(be_client, configuration).apply_break_even(
+                LONG_ID
+            )
+
+    @pytest.mark.parametrize(
+        "orders, quote_bid, reason",
+        [
+            (
+                [_order("5001", OpenOrderType.STOP, price=24152.0)],
+                24237.0,
+                "already at break-even",
+            ),
+            (
+                [
+                    _order("a", OpenOrderType.STOP, amount=1),
+                    _order("b", OpenOrderType.STOP, amount=1),
+                ],
+                24237.0,
+                "several stops: manage manually",
+            ),
+            (
+                [_order("5001", OpenOrderType.STOP, amount=1)],
+                24237.0,
+                "stop size (1) differs from position size (2)",
+            ),
+            (
+                [_order("5001", OpenOrderType.STOP)],
+                24152.0,
+                "price not beyond break-even (24152)",
+            ),
+        ],
+        ids=["protected", "several", "size", "price"],
+    )
+    async def test_refusals_are_checked_on_fresh_data(
+        self, be_client, configuration, orders, quote_bid, reason
+    ):
+        be_client.get_open_orders = AsyncMock(return_value=orders)
+        be_client.get_quote = AsyncMock(
+            return_value=Quote(bid=quote_bid, ask=24300.0, market_state="")
+        )
+
+        with pytest.raises(BreakEvenNotAllowed) as error:
+            await BreakEvenService(be_client, configuration).apply_break_even(
+                LONG_ID
+            )
+
+        assert str(error.value) == reason
+        be_client.modify_order_price.assert_not_awaited()
+        be_client.set_stop_order.assert_not_awaited()
+
+    async def test_closed_position(self, be_client, configuration):
+        be_client.get_net_positions = AsyncMock(return_value=[])
+
+        with pytest.raises(PositionNotFound):
+            await BreakEvenService(be_client, configuration).apply_break_even(
+                LONG_ID
+            )
+
+    async def test_broker_rejection(self, be_client, configuration):
+        be_client.modify_order_price = AsyncMock(
+            side_effect=SaxoException("Price too close")
+        )
+
+        with pytest.raises(BreakEvenRejected, match="Price too close"):
+            await BreakEvenService(be_client, configuration).apply_break_even(
+                LONG_ID
+            )
+
+    async def test_concurrent_call_for_the_same_position(
+        self, be_client, configuration
+    ):
+        release = asyncio.Event()
+
+        async def slow_patch(*_):
+            await release.wait()
+            return {}
+
+        be_client.modify_order_price = AsyncMock(side_effect=slow_patch)
+        service = BreakEvenService(be_client, configuration)
+        first = asyncio.create_task(service.apply_break_even(LONG_ID))
+        await asyncio.sleep(0)
+        while not be_client.modify_order_price.await_count:
+            await asyncio.sleep(0)
+
+        with pytest.raises(BreakEvenInProgress):
+            await BreakEvenService(be_client, configuration).apply_break_even(
+                LONG_ID
+            )
+
+        release.set()
+        assert (await first).stop.new_price == 24152.0
+        await service.apply_break_even(LONG_ID)
+
+    async def test_logs_the_change(self, be_client, configuration, caplog):
+        with caplog.at_level(logging.INFO):
+            await BreakEvenService(be_client, configuration).apply_break_even(
+                LONG_ID
+            )
+
+        messages = " ".join(r.getMessage() for r in caplog.records)
+        assert "GER40.I" in messages
+        assert "CFD-001" in messages
+        assert "24090.0 -> 24152.0" in messages

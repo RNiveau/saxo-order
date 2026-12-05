@@ -147,6 +147,12 @@ class OrderStatus(EnumWithGetValue):
     WORKING = "Working"
 
 
+class OrderDurationType(EnumWithGetValue):
+    GOOD_TILL_CANCEL = "GoodTillCancel"
+    DAY_ORDER = "DayOrder"
+    GOOD_TILL_DATE = "GoodTillDate"
+
+
 class BreakEvenStatus(EnumWithGetValue):
     PROTECTED = "protected"
     ELIGIBLE = "eligible"

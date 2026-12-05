@@ -17,7 +17,7 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 
 ## 3. Moving a stop: modify in place
 
-- **Decision**: `PATCH trade/v2/orders` with `{AccountKey, OrderId, AssetType, OrderType, OrderPrice, OrderDuration}` (duration copied from the existing order, never forced to GoodTillCancel) — for `StopLimit`, the limit is shifted by the same delta as the stop. Only one stop is ever patched per action (spec FR-007): the result is success or rejection.
+- **Decision**: `PATCH trade/v2/orders` with every field of the order (see "SIM verification"): `{AccountKey, OrderId, Uic, AssetType, BuySell, Amount, OrderType, OrderPrice, OrderDuration, ManualOrder}` (+ `StopLimitPrice` for StopLimit) (duration copied from the existing order, never forced to GoodTillCancel) — for `StopLimit`, the limit is shifted by the same delta as the stop. Only one stop is ever patched per action (spec FR-007): the result is success or rejection.
 - **Rationale**: Spec Assumptions require the position never to be unprotected; cancel + recreate opens a window without a stop.
 - **Alternatives**: Cancel + re-place — rejected for the reason above.
 
@@ -25,7 +25,7 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 
 Saxo forbids orders related to a position under real-time netting (see "SIM verification"), so a stop cannot be attached to the position.
 
-- **Take-profit present** — exactly one working `Limit` order on the same instrument, closing direction, same size: cancel it (`DELETE trade/v2/orders/{id}?AccountKey=..`), then place an OCO pair with top-level `Orders: [take_profit_limit, be_stop]` (no parent), keeping the take-profit's price and duration, the stop GoodTillCancel. When one leg fills, Saxo cancels the other: no orphan. If the OCO placement fails after the cancel, the original take-profit is re-placed and the error is returned.
+- **Take-profit present** — exactly one working `Limit` order on the same instrument, closing direction, same size: cancel it (`DELETE trade/v2/orders/{id}?AccountKey=..`), then place an OCO pair with top-level `Orders: [take_profit_limit, be_stop]` (no parent), keeping the take-profit's price and duration, the stop GoodTillCancel. When one leg fills, Saxo cancels the other: no orphan. If the OCO placement fails after the cancel, the original take-profit is re-placed only when Saxo definitely rejected the OCO (a 4xx or 401 with an error body). A POST is never retried, and a timeout, transport error, any 5xx (even with `ErrorInfo`), an empty body or an unreadable 2xx body can hide an OCO that Saxo did place, possibly not yet visible: then nothing is re-placed, the error says the take-profit state is unknown and must be checked, and it is logged at error level. `_check_order_response` raises `OrderOutcomeUnknown` for the 5xx and unreadable 2xx cases, where the status is known. This never leaves two take-profits; the trade-off is that the position may be left without a take-profit, which the error makes explicit.
 - **No take-profit**: place a standalone `StopIfTraded` for the full size, closing side.
 - **Orphans (option A)**: no tagging and no automatic cleanup. A standalone stop left after a manual close stays working and can open a reverse position; the UI warns about it (FR-007c).
 - **Alternatives rejected**: tagging with `ExternalReference` + periodic cleanup (option B — rejected by the owner as unnecessary machinery); refusing (option C — the owner wants one-click protection).

@@ -72,6 +72,7 @@ No body. Re-reads the position, quote and stops, then moves or creates the singl
 | 409 | stop size differs from position size | `stop size (<s>) differs from position size (<p>)` |
 | 409 | another action in progress for this position | `break-even already in progress` |
 | 400 | Saxo rejected the change | broker reason (logged) |
+| 400 | OCO failed ambiguously (timeout, transport error, any 5xx, empty or unreadable body): the original take-profit is not re-placed | `take-profit state unknown (<price>), check orders: <reason>` — logged at error level |
 | 400 | take-profit replacement failed and the original take-profit could not be re-placed | `take-profit lost (<price>): <broker reason>` — logged at error level |
 | 503 | account not configured | as above |
 

@@ -3,7 +3,7 @@ Mock Saxo client for local development without authentication.
 """
 
 import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from model import (
     Account,
@@ -11,7 +11,9 @@ from model import (
     Direction,
     OpenOrder,
     OpenOrderType,
+    OrderDurationType,
     OrderStatus,
+    ProtectiveStop,
     Quote,
 )
 
@@ -183,7 +185,7 @@ class MockSaxoClient:
                 price=24090.0,
                 amount=2,
                 status=OrderStatus.WORKING,
-                duration_type="GoodTillCancel",
+                duration_type=OrderDurationType.GOOD_TILL_CANCEL,
             ),
             OpenOrder(
                 order_id="5002",
@@ -195,7 +197,7 @@ class MockSaxoClient:
                 price=21018.0,
                 amount=1,
                 status=OrderStatus.WORKING,
-                duration_type="GoodTillCancel",
+                duration_type=OrderDurationType.GOOD_TILL_CANCEL,
             ),
         ]
 
@@ -213,7 +215,7 @@ class MockSaxoClient:
             price=price,
             amount=amount,
             status=OrderStatus.WORKING,
-            duration_type="GoodTillCancel",
+            duration_type=OrderDurationType.GOOD_TILL_CANCEL,
         )
 
     async def get_asset_detail(
@@ -225,6 +227,59 @@ class MockSaxoClient:
         prices = {211: (24237.0, 24238.0), 4912: (20904.0, 20905.0)}
         bid, ask = prices.get(saxo_uic, (100.0, 100.5))
         return Quote(bid=bid, ask=ask, market_state="Open")
+
+    async def modify_order_price(
+        self,
+        account: Account,
+        position: DerivativePosition,
+        stop: ProtectiveStop,
+        new_price: float,
+        new_limit_price: Optional[float] = None,
+    ) -> Dict:
+        return {"OrderId": stop.order_id}
+
+    async def set_stop_order(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        price: float,
+    ) -> str:
+        return "MOCK-STOP"
+
+    async def set_limit_order(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        price: float,
+        duration_type: Union[OrderDurationType, str],
+        expiration: Optional[str] = None,
+    ) -> str:
+        return "MOCK-LIMIT"
+
+    async def set_oco_stop_and_limit(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        stop_price: float,
+        limit_price: float,
+        limit_duration_type: Union[OrderDurationType, str],
+        limit_expiration: Optional[str] = None,
+    ) -> Tuple[str, str]:
+        return "MOCK-LIMIT", "MOCK-STOP"
+
+    async def cancel_orders(
+        self, account: Account, order_ids: List[str]
+    ) -> Dict[str, Optional[str]]:
+        return {order_id: None for order_id in order_ids}
 
     async def get_asset(self, code: str, market: Optional[str] = None) -> Dict:
         """Return mock asset data."""
