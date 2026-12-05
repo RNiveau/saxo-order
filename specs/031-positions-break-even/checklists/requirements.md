@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- 3 open clarifications: derivatives account identification (FR-002), break-even offset (FR-006), behaviour when no stop exists (Story 2, scenario 5). To resolve before `/speckit.plan`.
+- All clarifications resolved in session 2026-12-05 (account from config, BE offset +2 pts configurable, stop created when absent). Ready for `/speckit.plan`.
