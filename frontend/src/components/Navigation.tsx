@@ -1,14 +1,23 @@
 import { useState, useEffect } from 'react';
+import axios from 'axios';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { indexesService, type WatchlistItem } from '../services/api';
+import {
+  indexesService,
+  positionsService,
+  type DerivativePositionsResponse,
+  type WatchlistItem,
+} from '../services/api';
 import { isMarketOpen } from '../utils/marketHours';
 import { IndexCard } from './IndexCard';
+import { PositionsBadge } from './PositionsBadge';
 import './Navigation.css';
 
 export function Navigation() {
   const [searchQuery, setSearchQuery] = useState('');
   const [indexes, setIndexes] = useState<WatchlistItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [positions, setPositions] = useState<DerivativePositionsResponse | null>(null);
+  const [positionsError, setPositionsError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -51,6 +60,50 @@ export function Navigation() {
     };
   }, []);
 
+  useEffect(() => {
+    let latestRequest = 0;
+    const loadPositions = async () => {
+      const request = ++latestRequest;
+      try {
+        const data = await positionsService.getDerivativePositions();
+        if (request !== latestRequest) {
+          return;
+        }
+        setPositions(data);
+        setPositionsError(null);
+      } catch (err) {
+        if (request !== latestRequest) {
+          return;
+        }
+        setPositions(null);
+        setPositionsError(
+          axios.isAxiosError(err) && err.response?.data?.detail
+            ? String(err.response.data.detail)
+            : 'Failed to load positions',
+        );
+      }
+    };
+
+    loadPositions();
+    const intervalId = setInterval(() => {
+      if (!document.hidden) {
+        loadPositions();
+      }
+    }, 60000);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        loadPositions();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      latestRequest += 1;
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
   const loadIndexes = async () => {
     try {
       setLoading(true);
@@ -84,6 +137,7 @@ export function Navigation() {
             ))}
           </div>
         )}
+        <PositionsBadge data={positions} error={positionsError} />
         <form className="nav-search" onSubmit={handleSearchSubmit}>
           <input
             type="text"

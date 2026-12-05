@@ -747,3 +747,20 @@ class TestDerivativePositions:
         async with build_client(handler) as client:
             with pytest.raises(SaxoException):
                 await client.get_quote(211, "CfdOnIndex")
+
+
+class TestAssetDetailCache:
+    async def test_same_instrument_is_fetched_once(self):
+        requests: List[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(200, json={"Data": [{"TickSize": 1.0}]})
+
+        async with build_client(handler) as client:
+            first = await client.get_asset_detail(211, "CfdOnIndex")
+            second = await client.get_asset_detail("211", "CfdOnIndex")
+            await client.get_asset_detail(211, "CfdOnFutures")
+
+        assert first == second
+        assert len(requests) == 2

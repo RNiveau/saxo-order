@@ -43,6 +43,7 @@ from model.position import (  # noqa: F401
     BreakEvenResult,
     DerivativePosition,
     OpenOrder,
+    PositionRow,
     ProtectiveStop,
     Quote,
     StopChange,

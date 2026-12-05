@@ -17,6 +17,7 @@ from api.routers import (
     indexes,
     indicator,
     order,
+    positions,
     report,
     search,
     trade_republic,
@@ -114,6 +115,7 @@ app.include_router(homepage.router)
 app.include_router(indexes.router)
 app.include_router(indicator.router)
 app.include_router(order.router)
+app.include_router(positions.router)
 app.include_router(report.router)
 app.include_router(search.router)
 app.include_router(trade_republic.router)

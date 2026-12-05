@@ -16,6 +16,7 @@ from client.gsheet_client import GSheetClient
 from client.mock_saxo_client import MockSaxoClient
 from client.ouinex_client import OuinexClient
 from client.saxo_client import SaxoClient
+from services.break_even_service import BreakEvenService
 from services.candles_service import CandlesService
 from services.workflow_service import WorkflowService
 from utils.configuration import Configuration
@@ -64,6 +65,13 @@ def get_candles_service(
     saxo_client: SaxoClient = Depends(get_saxo_client),
 ) -> CandlesService:
     return CandlesService(saxo_client)
+
+
+def get_break_even_service(
+    saxo_client: SaxoClient = Depends(get_saxo_client),
+    configuration: Configuration = Depends(get_configuration),
+) -> BreakEvenService:
+    return BreakEvenService(saxo_client, configuration)
 
 
 def get_dynamodb_client(request: Request) -> DynamoDBClient:

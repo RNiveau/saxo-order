@@ -495,6 +495,45 @@ export const indexesService = {
   },
 };
 
+export type BreakEvenStatus = 'protected' | 'eligible' | 'not_eligible';
+
+export interface DerivativePosition {
+  net_position_id: string;
+  symbol: string;
+  description: string;
+  exchange: string;
+  asset_type: string;
+  direction: 'Buy' | 'Sell';
+  amount: number;
+  average_open_price: number;
+  current_price: number;
+  pnl_points: number;
+  pnl_account_currency: number;
+  decimals: number;
+  stop_prices: number[];
+  break_even_price: number;
+  status: BreakEvenStatus;
+  status_reason: string | null;
+  creates_standalone_stop: boolean;
+}
+
+export interface DerivativePositionsResponse {
+  account_id: string;
+  account_name: string;
+  currency: string;
+  break_even_offset_points: number;
+  total_pnl: number;
+  positions: DerivativePosition[];
+  updated_at: string;
+}
+
+export const positionsService = {
+  getDerivativePositions: async (): Promise<DerivativePositionsResponse> => {
+    const response = await api.get<DerivativePositionsResponse>('/api/positions/derivatives');
+    return response.data;
+  },
+};
+
 export interface ReportOrder {
   code: string;
   name: string;
