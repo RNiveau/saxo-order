@@ -18,6 +18,7 @@ from model import (
     OpenOrder,
     OpenOrderType,
     Order,
+    OrderStatus,
     OrderType,
     Quote,
     ReportOrder,
@@ -289,7 +290,9 @@ class SaxoClient:
         self._check_response(response)
         body = response.json()
         items: List[Dict] = body["Data"]
-        while body.get("__next"):
+        seen_pages = set()
+        while body.get("__next") and body["__next"] not in seen_pages:
+            seen_pages.add(body["__next"])
             response = await self._request("GET", body["__next"])
             self._check_response(response)
             body = response.json()
@@ -396,7 +399,7 @@ class SaxoClient:
                 ),
                 price=order["Price"],
                 amount=order["Amount"],
-                status=order.get("Status", ""),
+                status=self._to_order_status(order.get("Status", "")),
                 duration_type=order.get("Duration", {}).get(
                     "DurationType", ""
                 ),
@@ -406,6 +409,13 @@ class SaxoClient:
             for order in orders
             if "Price" in order
         ]
+
+    @staticmethod
+    def _to_order_status(value: str) -> Union[OrderStatus, str]:
+        try:
+            return OrderStatus.get_value(value)
+        except ValueError:
+            return value
 
     @staticmethod
     def _to_open_order_type(value: str) -> Union[OpenOrderType, str]:

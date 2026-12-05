@@ -33,7 +33,7 @@ Any working order of the account, as returned by the client (`get_open_orders_fo
 | `open_order_type` | `OpenOrderType` \| str | enum member for stop types; raw Saxo value (e.g. `Limit`) otherwise |
 | `price` | float | `Price`; orders without a price are not returned |
 | `amount` | float | |
-| `status` | str | `Status`; compare with `OrderStatus.WORKING` |
+| `status` | `OrderStatus` \| str | `Status`; enum member when known, raw Saxo value otherwise |
 | `duration_type` | str | `Duration.DurationType`, sent back unchanged on PATCH |
 | `expiration` | str \| None | `Duration.ExpirationDateTime` |
 | `limit_price` | float \| None | `StopLimitPrice`, only for `StopLimit` |

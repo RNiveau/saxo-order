@@ -1,7 +1,13 @@
 from dataclasses import dataclass, field
 from typing import List, Optional, Union
 
-from model.enum import BreakEvenOutcome, Direction, Exchange, OpenOrderType
+from model.enum import (
+    BreakEvenOutcome,
+    Direction,
+    Exchange,
+    OpenOrderType,
+    OrderStatus,
+)
 
 
 @dataclass
@@ -20,7 +26,7 @@ class OpenOrder:
     open_order_type: Union[OpenOrderType, str]
     price: float
     amount: float
-    status: str
+    status: Union[OrderStatus, str]
     duration_type: str
     expiration: Optional[str] = None
     limit_price: Optional[float] = None
