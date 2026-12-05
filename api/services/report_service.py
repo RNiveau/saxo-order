@@ -265,8 +265,13 @@ class ReportService:
                     long_term_comment,
                 )
             except Exception as e:
+                location = (
+                    f"at line {base_row} of "
+                    if base_row is not None
+                    else "(unknown line) in "
+                )
                 raise LongTermSheetError(
-                    f"Order created at line {base_row} of "
+                    f"Order created {location}"
                     f"'{self.gsheet_client.sheet_name}' but the row could "
                     f"not be added to "
                     f"'{self.gsheet_client.long_term_sheet_name}': {e}"

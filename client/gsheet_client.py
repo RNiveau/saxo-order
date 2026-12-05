@@ -406,9 +406,23 @@ class GSheetClient:
             comment or "",
         ]
 
+    def _get_sheet_properties(self, sheet_name: str) -> Optional[Any]:
+        spreadsheet = (
+            self.client.spreadsheets()
+            .get(spreadsheetId=self.spreadsheet_id)
+            .execute()
+        )
+        for sheet in spreadsheet.get("sheets", []):
+            if sheet["properties"]["title"] == sheet_name:
+                return sheet["properties"]
+        return None
+
     def append_long_term_row(
         self, base_row: int, comment: Optional[str] = None
     ) -> Any:
+        properties = self._get_sheet_properties(self.long_term_sheet_name)
+        if properties is None:
+            raise ValueError(f"Sheet '{self.long_term_sheet_name}' not found")
         sheet = f"'{self.long_term_sheet_name}'"
         used_rows = (
             self.client.spreadsheets()
@@ -418,27 +432,34 @@ class GSheetClient:
             .get("values", [])
         )
         target_row = len(used_rows) + 1
-        result = (
+        if target_row > properties["gridProperties"]["rowCount"]:
+            self.client.spreadsheets().batchUpdate(
+                spreadsheetId=self.spreadsheet_id,
+                body={
+                    "requests": [
+                        {
+                            "appendDimension": {
+                                "sheetId": properties["sheetId"],
+                                "dimension": "ROWS",
+                                "length": 1,
+                            }
+                        }
+                    ]
+                },
+            ).execute()
+        return (
             self.client.spreadsheets()
             .values()
-            .append(
+            .update(
                 spreadsheetId=self.spreadsheet_id,
                 range=f"{sheet}!C{target_row}:M{target_row}",
                 valueInputOption="USER_ENTERED",
-                insertDataOption="INSERT_ROWS",
                 body={
                     "values": [self._generate_long_term_row(base_row, comment)]
                 },
             )
             .execute()
         )
-        updated_range = result["updates"]["updatedRange"]
-        if f"!C{target_row}:" not in updated_range:
-            raise ValueError(
-                f"Long-term row written at {updated_range} instead of "
-                f"C{target_row}"
-            )
-        return result
 
     def _generate_etf_dca_row(
         self, transaction: TradeRepublicTransaction, row_number: int

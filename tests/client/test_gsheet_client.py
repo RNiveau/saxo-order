@@ -466,29 +466,53 @@ class TestLongTermRow:
 
         assert row[-1] == ""
 
-    def _mock_sheet(self, client, used_rows: int, written_range: str):
+    def _mock_sheet(self, client, used_rows: int, grid_rows: int):
+        client.client.spreadsheets().get().execute.return_value = {
+            "sheets": [
+                {
+                    "properties": {
+                        "title": "Portefeuille investissement",
+                        "sheetId": 7,
+                        "gridProperties": {"rowCount": grid_rows},
+                    }
+                }
+            ]
+        }
         values = client.client.spreadsheets().values()
         values.get().execute.return_value = {"values": [["x"]] * used_rows}
-        values.append().execute.return_value = {
-            "updates": {"updatedRange": written_range}
-        }
         return values
 
-    def test_append_long_term_row_after_last_used_row(self):
+    def test_long_term_row_written_after_last_used_row(self):
         client = MockLongTermGsheetClient()
-        values = self._mock_sheet(
-            client, 30, "'Portefeuille investissement'!C31:M31"
-        )
+        values = self._mock_sheet(client, used_rows=30, grid_rows=100)
 
         client.append_long_term_row(42, "comment")
 
-        call_kwargs = values.append.call_args.kwargs
+        call_kwargs = values.update.call_args.kwargs
         assert call_kwargs["range"] == "'Portefeuille investissement'!C31:M31"
         assert call_kwargs["valueInputOption"] == "USER_ENTERED"
+        client.client.spreadsheets().batchUpdate.assert_not_called()
 
-    def test_append_long_term_row_misplaced_raises(self):
+    def test_long_term_row_extends_full_grid(self):
         client = MockLongTermGsheetClient()
-        self._mock_sheet(client, 30, "'Portefeuille investissement'!A31:K31")
+        self._mock_sheet(client, used_rows=30, grid_rows=30)
 
-        with pytest.raises(ValueError, match="instead of C31"):
+        client.append_long_term_row(42, "comment")
+
+        body = client.client.spreadsheets().batchUpdate.call_args.kwargs[
+            "body"
+        ]
+        assert body["requests"][0]["appendDimension"] == {
+            "sheetId": 7,
+            "dimension": "ROWS",
+            "length": 1,
+        }
+
+    def test_long_term_tab_missing_raises(self):
+        client = MockLongTermGsheetClient()
+        client.client.spreadsheets().get().execute.return_value = {
+            "sheets": []
+        }
+
+        with pytest.raises(ValueError, match="not found"):
             client.append_long_term_row(42, "comment")

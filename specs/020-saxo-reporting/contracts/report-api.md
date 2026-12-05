@@ -114,7 +114,7 @@ Create a new position row in the Google Sheets journal.
 
 **Response 200**
 ```json
-{ "status": "ok", "message": "Order added to gsheet" }
+{ "status": "success", "message": "Order created in Google Sheets" }
 ```
 
 **Errors**
