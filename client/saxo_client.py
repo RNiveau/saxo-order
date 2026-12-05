@@ -269,12 +269,34 @@ class SaxoClient:
         self._check_response(response)
         return response.json()["TotalValue"]
 
-    async def get_open_orders(self) -> List:
-        response = await self._request(
-            "GET", f"{self.configuration.saxo_url}port/v1/orders/me/?$top=50"
+    async def get_open_orders(self) -> List[OpenOrder]:
+        orders = await self._get_all_pages(
+            f"{self.configuration.saxo_url}port/v1/orders/me/",
+            {"$top": 100},
         )
-        self._check_response(response)
-        return response.json()["Data"]
+        return [
+            OpenOrder(
+                order_id=str(order["OrderId"]),
+                account_key=order["AccountKey"],
+                uic=order["Uic"],
+                asset_type=order["AssetType"],
+                direction=Direction.get_value(order["BuySell"]),
+                open_order_type=self._to_open_order_type(
+                    order["OpenOrderType"]
+                ),
+                price=order["Price"],
+                amount=order["Amount"],
+                status=self._to_order_status(order.get("Status", "")),
+                duration_type=order.get("Duration", {}).get(
+                    "DurationType", ""
+                ),
+                expiration=order.get("Duration", {}).get("ExpirationDateTime"),
+                limit_price=order.get("StopLimitPrice"),
+                external_reference=order.get("ExternalReference"),
+            )
+            for order in orders
+            if "Price" in order
+        ]
 
     async def get_positions(self) -> List[Dict]:
         response = await self._request(
@@ -376,39 +398,6 @@ class SaxoClient:
             pnl_account_currency=pnl,
             decimals=display.get("Decimals", 2),
         )
-
-    async def get_open_orders_for_account(
-        self, account: Account
-    ) -> List[OpenOrder]:
-        orders = await self._get_all_pages(
-            f"{self.configuration.saxo_url}port/v1/orders/",
-            {
-                "ClientKey": account.client_key,
-                "AccountKey": account.key,
-                "$top": 100,
-            },
-        )
-        return [
-            OpenOrder(
-                order_id=str(order["OrderId"]),
-                uic=order["Uic"],
-                asset_type=order["AssetType"],
-                direction=Direction.get_value(order["BuySell"]),
-                open_order_type=self._to_open_order_type(
-                    order["OpenOrderType"]
-                ),
-                price=order["Price"],
-                amount=order["Amount"],
-                status=self._to_order_status(order.get("Status", "")),
-                duration_type=order.get("Duration", {}).get(
-                    "DurationType", ""
-                ),
-                expiration=order.get("Duration", {}).get("ExpirationDateTime"),
-                limit_price=order.get("StopLimitPrice"),
-            )
-            for order in orders
-            if "Price" in order
-        ]
 
     @staticmethod
     def _to_order_status(value: str) -> Union[OrderStatus, str]:

@@ -3,7 +3,37 @@ from typing import List
 import pytest
 
 import saxo_order.service as service
-from model import Account, AssetType, Currency, Order, Underlying
+from model import (
+    Account,
+    AssetType,
+    Currency,
+    Direction,
+    OpenOrder,
+    Order,
+    OrderStatus,
+    Underlying,
+)
+
+
+def _buy_order(account_key: str, amount: float, price: float) -> OpenOrder:
+    return _order(account_key, amount, price, Direction.BUY)
+
+
+def _order(
+    account_key: str, amount: float, price: float, direction: Direction
+) -> OpenOrder:
+    return OpenOrder(
+        order_id="order",
+        account_key=account_key,
+        uic=1,
+        asset_type="Stock",
+        direction=direction,
+        open_order_type="Limit",
+        price=price,
+        amount=amount,
+        status=OrderStatus.WORKING,
+        duration_type="GoodTillCancel",
+    )
 
 
 class TestValiderOrder:
@@ -61,14 +91,7 @@ class TestValiderOrder:
                 1000,
                 9,
                 10,
-                [
-                    {
-                        "AccountKey": "key",
-                        "BuySell": "Buy",
-                        "Amount": 10,
-                        "Price": 10,
-                    }
-                ],
+                [_buy_order("key", 10, 10)],
                 True,
             ),
             (
@@ -82,27 +105,23 @@ class TestValiderOrder:
                 1000,
                 9,
                 100,
-                [
-                    {
-                        "AccountKey": "key",
-                        "BuySell": "Buy",
-                        "Amount": 10,
-                        "Price": 10,
-                    }
-                ],
+                [_buy_order("key", 10, 10)],
                 False,
             ),
             (
                 1000,
                 9,
                 100,
+                [_buy_order("key2", 10, 10)],
+                True,
+            ),
+            (
+                1000,
+                9,
+                100,
                 [
-                    {
-                        "AccountKey": "key2",
-                        "BuySell": "Buy",
-                        "Amount": 10,
-                        "Price": 10,
-                    }
+                    _buy_order("key2", 10, 10),
+                    _order("key", 10, 10, Direction.SELL),
                 ],
                 True,
             ),
@@ -111,44 +130,9 @@ class TestValiderOrder:
                 9,
                 100,
                 [
-                    {
-                        "AccountKey": "key2",
-                        "BuySell": "Buy",
-                        "Amount": 10,
-                        "Price": 10,
-                    },
-                    {
-                        "AccountKey": "key",
-                        "BuySell": "Sell",
-                        "Amount": 10,
-                        "Price": 10,
-                    },
-                ],
-                True,
-            ),
-            (
-                1000,
-                9,
-                100,
-                [
-                    {
-                        "AccountKey": "key2",
-                        "BuySell": "Buy",
-                        "Amount": 10,
-                        "Price": 10,
-                    },
-                    {
-                        "AccountKey": "key",
-                        "BuySell": "Sell",
-                        "Amount": 10,
-                        "Price": 10,
-                    },
-                    {
-                        "AccountKey": "key",
-                        "BuySell": "Buy",
-                        "Amount": 10,
-                        "Price": 10,
-                    },
+                    _buy_order("key2", 10, 10),
+                    _order("key", 10, 10, Direction.SELL),
+                    _buy_order("key", 10, 10),
                 ],
                 False,
             ),
@@ -157,12 +141,7 @@ class TestValiderOrder:
                 0.5,
                 100,
                 [
-                    {
-                        "AccountKey": "key",
-                        "BuySell": "Buy",
-                        "Amount": 10,
-                        "Price": 4,
-                    },
+                    _buy_order("key", 10, 4),
                 ],
                 True,
             ),

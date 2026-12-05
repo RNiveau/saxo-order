@@ -34,13 +34,14 @@ Returns the open net positions of the configured derivatives account.
       "status_reason": null
     }
   ],
-  "updated_at": "2026-12-05T10:15:02Z"
+  "updated_at": "2026-12-05T10:15:02Z",
+  "cancelled_orphan_stops": ["5007"]
 }
 ```
 
 | Status | When | Body |
 |---|---|---|
-| 200 | OK (possibly `positions: []`) | above |
+| 200 | OK (possibly `positions: []`) | above — orphan cleanup (FR-016) runs first; a cleanup failure is logged and does not fail the request |
 | 400 | Saxo error (auth, rate limit…) | `{"detail": "<reason>"}` |
 | 503 | `derivatives_account_id` missing or not found | `{"detail": "Derivatives account not configured"}` / `"... not found"` |
 

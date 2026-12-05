@@ -60,7 +60,8 @@
       "OrderRelation": "IfDoneSlave",
       "Price": 24000.0,
       "Status": "NotWorking",
-      "Uic": 211
+      "Uic": 211,
+      "ExternalReference": "be:211_CfdOnIndex:Sell"
     },
     {
       "AccountKey": "cfd-account-key",

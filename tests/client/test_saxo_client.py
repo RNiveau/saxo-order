@@ -318,10 +318,10 @@ class TestTokenRefresh:
 
         async with build_client(handler) as client:
             results = await asyncio.gather(
-                *(client.get_open_orders() for _ in range(5))
+                *(client.get_accounts() for _ in range(5))
             )
 
-        assert results == [[{"id": 1}]] * 5
+        assert results == [{"Data": [{"id": 1}]}] * 5
         assert refresh.call_count == 1
         save_tokens.assert_called_once_with("new_token", "new_refresh_token")
 
@@ -339,7 +339,7 @@ class TestTokenRefresh:
 
         async with build_client(handler) as client:
             with pytest.raises(SaxoException, match="access_token is expired"):
-                await client.get_open_orders()
+                await client.get_accounts()
 
 
 class TestResilience:
@@ -662,7 +662,7 @@ class TestDerivativePositions:
             with pytest.raises(SaxoException, match="211_CfdOnIndex"):
                 await client.get_net_positions(CFD_ACCOUNT)
 
-    async def test_open_orders_are_parsed_for_the_account(self):
+    async def test_open_orders_are_parsed(self):
         requests: List[httpx.Request] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -670,12 +670,14 @@ class TestDerivativePositions:
             return httpx.Response(200, json=_load("saxo_open_orders_cfd.json"))
 
         async with build_client(handler) as client:
-            orders = await client.get_open_orders_for_account(CFD_ACCOUNT)
+            orders = await client.get_open_orders()
 
-        assert requests[0].url.params["AccountKey"] == "cfd-key"
-        assert requests[0].url.params["ClientKey"] == "client-key"
+        assert requests[0].url.path.endswith("port/v1/orders/me/")
         assert [o.order_id for o in orders] == ["5001", "5002", "5003", "5004"]
         stop, stop_limit, limit, pending_child = orders
+        assert stop.account_key == "cfd-account-key"
+        assert stop.external_reference is None
+        assert pending_child.external_reference == "be:211_CfdOnIndex:Sell"
         assert stop.direction == Direction.SELL
         assert stop.open_order_type == OpenOrderType.STOP_IF_TRADED
         assert stop.price == 24090.0
@@ -702,7 +704,7 @@ class TestDerivativePositions:
             return httpx.Response(200, json=first_page)
 
         async with build_client(handler) as client:
-            orders = await client.get_open_orders_for_account(CFD_ACCOUNT)
+            orders = await client.get_open_orders()
 
         assert len(requests) == 2
         assert [o.order_id for o in orders] == ["5001", "5002", "5003"]

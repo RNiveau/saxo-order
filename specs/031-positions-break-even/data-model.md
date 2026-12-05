@@ -22,11 +22,12 @@ All entities are in-memory, built from live Saxo data. Nothing is persisted.
 
 ## `OpenOrder`
 
-Any working order of the account, as returned by the client (`get_open_orders_for_account`); the service selects protective stops from these.
+Any open order, as returned by `SaxoClient.get_open_orders()` (all accounts); the service keeps the derivatives account's working orders and selects protective stops and take-profits from these.
 
 | Field | Type | Notes |
 |---|---|---|
 | `order_id` | str | |
+| `account_key` | str | the service keeps the derivatives account's orders |
 | `uic` | int | |
 | `asset_type` | str | Saxo asset type, passed through |
 | `direction` | `Direction` | `BuySell` |
@@ -37,6 +38,9 @@ Any working order of the account, as returned by the client (`get_open_orders_fo
 | `duration_type` | str | `Duration.DurationType`, sent back unchanged on PATCH |
 | `expiration` | str \| None | `Duration.ExpirationDateTime` |
 | `limit_price` | float \| None | `StopLimitPrice`, only for `StopLimit` |
+| `external_reference` | str \| None | `be:{Uic}:{AssetType}:{Sell\|Buy}` for stops created by the application |
+
+`OpenOrder` is also what `get_open_orders()` returns to the existing available-funds validation (`saxo_order/service.py::get_account_open_orders`).
 
 ## `ProtectiveStop`
 

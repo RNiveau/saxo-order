@@ -11,7 +11,7 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 
 ## 2. Finding the protective stops of a position
 
-- **Decision**: From `GET port/v1/orders/?ClientKey=..&AccountKey=..` keep orders with `Status == Working` (`OrderStatus.WORKING`), the same `Uic` and `AssetType` as the net position, `BuySell` opposite to the position direction, and an open order type in {`Stop`, `StopIfTraded`, `StopLimit`}. Trailing stops are excluded (moving them would change their nature). The `Working` filter excludes child stops of an entry order that has not filled yet, which would otherwise be mistaken for protection of the current position. Orders without `Price` (e.g. queued market orders) are skipped by the client. The order's `Duration` is kept so a PATCH sends it back unchanged.
+- **Decision**: Use the existing `SaxoClient.get_open_orders()` (`port/v1/orders/me`, all accounts — the same call that already feeds the available-funds validation), now returning `OpenOrder` models with pagination. The service keeps orders of the derivatives account (`account_key`) with `Status == Working` (`OrderStatus.WORKING`), the same `Uic` and `AssetType` as the net position, `BuySell` opposite to the position direction, and an open order type in {`Stop`, `StopIfTraded`, `StopLimit`}. Trailing stops are excluded (moving them would change their nature). The `Working` filter excludes child stops of an entry order that has not filled yet, which would otherwise be mistaken for protection of the current position. Orders without `Price` (e.g. queued market orders) are skipped by the client. The order's `Duration` is kept so a PATCH sends it back unchanged.
 - **Rationale**: This tool's `set_oco_order` / `set_stop_limit_order` place standalone stops that do not appear in the position's `RelatedOpenOrders`; filtering open orders catches both standalone and related stops.
 - **Alternatives**: `RelatedOpenOrders` only — misses standalone stops, which would lead to a duplicate stop being created (Q3 behaviour) on a position that is already protected.
 
@@ -21,12 +21,16 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 - **Rationale**: Spec Assumptions require the position never to be unprotected; cancel + recreate opens a window without a stop.
 - **Alternatives**: Cancel + re-place — rejected for the reason above.
 
-## 4. Creating a stop when none exists (Q3 = A)
+## 4. Creating a stop when none exists (Q3 = A, revised 2026-12-06 to "B + OCO")
 
-- **Decision**: `POST trade/v2/orders` with `{"PositionId": <id>, "Orders": [{AccountKey, Uic, AssetType, BuySell: opposite, Amount: |position amount|, OrderType: "StopIfTraded", OrderPrice: be_price, OrderDuration: GoodTillCancel, ManualOrder: true}]}` — one call per underlying position of the net position.
-- **Rationale**: A related order is cancelled by Saxo when its position closes (spec Assumptions). When the net position has several underlying positions, each gets its own stop sized to its amount, so the sum equals the net size.
-- **Alternatives**: One standalone stop for the full net size — would survive the position's closure and could open a reverse position.
-- **Verify on SIM**: exact body shape for related orders on an existing position.
+Saxo forbids orders related to a position under real-time netting (see "SIM verification"), so a stop cannot be attached to the position.
+
+- **Take-profit present** — exactly one working `Limit` order on the same instrument, closing direction, same size: cancel it (`DELETE trade/v2/orders/{id}?AccountKey=..`), then place an OCO pair with top-level `Orders: [take_profit_limit, be_stop]` (no parent), both GoodTillCancel (or the take-profit's original duration), both with `ExternalReference`. When one leg fills, Saxo cancels the other: no orphan. The position is without take-profit for the duration of two calls; it is never without stop protection, since it had none before. If the OCO placement fails after the cancel, the original take-profit is re-placed and the error is returned.
+- **No take-profit**: place a standalone `StopIfTraded` with `ExternalReference`.
+- **Tag**: `ExternalReference = "be:{Uic}:{AssetType}:{Sell|Buy}"` (≤ 50 chars, confirmed accepted on POST and returned on `port/v1/orders`). Using Uic/AssetType rather than `NetPositionId` keeps the tag valid if the id format changes.
+- **Orphan cleanup** (`cleanup_orphan_stops`): working orders whose `ExternalReference` starts with `be:` and whose instrument has no non-zero net position in the derivatives account, or whose net position is in the same direction as the stop (position reversed). Cancelled with one `DELETE trade/v2/orders/{id1,id2}?AccountKey=..` (Saxo stops at the first error; each result is logged). Only tagged orders are ever cancelled: the application places **entry** orders as `StopIfTraded` too (`OrderType.OPEN_STOP`), so an untagged stop without a position is not necessarily an orphan.
+- **When**: at the start of every `GET /api/positions/derivatives` (the panel polls every 60 s) and through a new Lambda command `orphan_stops` scheduled `cron(0/5 2-21 ? * 2-6 *)` Europe/Paris, so the risk window after a manual close is ≤ 5 minutes even with the UI closed.
+- **Alternatives rejected**: standalone stop without cleanup (option A — unbounded reverse-position risk); refusing (option C — the owner wants one-click protection).
 
 ## 5. Quote for eligibility and re-validation
 
@@ -74,10 +78,6 @@ No SIM token was available in the implementation environment, so the shapes belo
 | Tick size | `TickSize`, `TickSizeStopOrder`, `TickSizeScheme {DefaultTickSize, Elements[{HighPrice, TickSize}]}` (scheme relevant for stocks / CFDs on stocks) | confirmed (schema) — use `TickSizeStopOrder` when present, else the scheme element for the price, else `TickSize` |
 | **Related order on an existing position** | **only on End-of-Day netting.** With real-time (intraday) netting: "It is not possible to place orders related to an individual position." | confirmed (learn pages) |
 
-### ⚠️ Impact on §4 (Q3 = create a stop when none exists) — decision needed before US2
+### Impact on §4 — resolved
 
-If the derivatives account uses real-time netting (the default for most current Saxo accounts), research §4 cannot be implemented as written: a stop cannot be related to the position. The only possible stop is a **standalone** `StopIfTraded` for the net size, opposite side. Such a stop is **not** cancelled when the position is closed by another order and could then open a reverse position. Options to be chosen by the owner before T020/T021:
-
-- **A** — create a standalone stop and accept the residual risk (document it in the UI tooltip);
-- **B** — create a standalone stop and have the positions endpoint flag/cancel orphan stops on instruments with no open position;
-- **C** — refuse ("No stop to move") when no stop exists (reverts Q3 to option B).
+Decision recorded on 2026-12-06: "B + OCO" (spec Clarifications). §4 above is the resulting design.
