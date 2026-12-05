@@ -1,7 +1,16 @@
 import copy
 from typing import Dict, List, Optional
 
-from model import Account, AssetType, Currency, Order, ReportOrder, Taxes
+from model import (
+    Account,
+    AssetType,
+    Currency,
+    Direction,
+    OpenOrder,
+    Order,
+    ReportOrder,
+    Taxes,
+)
 
 
 def validate_ratio(order: Order) -> tuple:
@@ -20,17 +29,20 @@ def validate_max_order(order: Order, total_amount: float) -> bool:
     return order.price * order.quantity < total_amount * 0.1
 
 
-def get_account_open_orders(account: Account, open_orders: List) -> float:
-    buy_orders = list(
-        filter(
-            lambda x: x["AccountKey"] == account.key and x["BuySell"] == "Buy",
-            open_orders,
-        )
+def get_account_open_orders(
+    account: Account, open_orders: List[OpenOrder]
+) -> float:
+    return sum(
+        open_order.amount * open_order.price
+        for open_order in open_orders
+        if open_order.account_key == account.key
+        and open_order.direction == Direction.BUY
     )
-    return sum(map(lambda x: x["Amount"] * x["Price"], buy_orders))
 
 
-def validate_fund(account: Account, order: Order, open_orders: List) -> bool:
+def validate_fund(
+    account: Account, order: Order, open_orders: List[OpenOrder]
+) -> bool:
     sum_buy_orders = get_account_open_orders(
         account=account, open_orders=open_orders
     )
@@ -41,7 +53,7 @@ def apply_rules(
     account: Account,
     order: Order,
     total_amount: float,
-    open_orders: List,
+    open_orders: List[OpenOrder],
 ) -> Optional[str]:
     ratio = validate_ratio(order)
     if ratio[0] is False:

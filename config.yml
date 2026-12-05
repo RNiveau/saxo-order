@@ -5,6 +5,8 @@ trade_republic_sheet_name: "ETF / DCA"
 long_term_sheet_name: "Portefeuille investissement"
 anthropic_model: claude-sonnet-5
 triage_slope_threshold: 1.0
+derivatives_account_id: ""  # Saxo AccountId of the CFD account
+break_even_offset_points: 2
 ouinex_graphql_url: https://live-api.ouinex.com/graphql
 app_url: http://localhost:5173
 currencies_rate:

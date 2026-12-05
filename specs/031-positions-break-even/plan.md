@@ -41,8 +41,8 @@ Key findings from Phase 0 (details in [research.md](./research.md)):
 
 | Principle | Assessment | Verdict |
 |---|---|---|
-| **I. Layered Architecture** | Router `api/routers/positions.py` is thin. Business rules (BE price, eligibility, stop selection, orchestration) live in `services/break_even_service.py`, which receives `SaxoClient` by injection. New client methods (`get_net_positions`, `get_positions_for_account`, `get_quote`, `modify_order_price`, `set_related_stop_order`) return domain models from `model/position.py`, not raw JSON. Frontend: API calls only through `positionsService` in `frontend/src/services/api.ts`; `PositionsPanel` is props in / events out. Data fetching sits in `Navigation`, matching how it already loads indexes. | ✅ PASS |
-| **II. Clean Code First** | Existing enums reused (`Direction`, `AssetType`); new enums `BreakEvenStatus`, `BreakEvenOutcome`, `SaxoOrderType`-like values for open-order types instead of string literals. No `assert` in production code — invariant violations raise `SaxoException`. | ✅ PASS |
+| **I. Layered Architecture** | Router `api/routers/positions.py` is thin. Business rules (BE price, eligibility, stop selection, orchestration) live in `services/break_even_service.py`, which receives `SaxoClient` by injection. New client methods (`get_net_positions`, `get_quote`, `modify_order_price`, `set_stop_order`, `set_oco_stop_and_limit`, `cancel_orders`) and the existing `get_open_orders()` return domain models from `model/position.py`, not raw JSON. Frontend: API calls only through `positionsService` in `frontend/src/services/api.ts`; `PositionsPanel` is props in / events out. Data fetching sits in `Navigation`, matching how it already loads indexes. | ✅ PASS |
+| **II. Clean Code First** | Existing enums reused (`Direction`, `AssetType`); new enums `BreakEvenStatus`, `OpenOrderType` and `OrderStatus` for Saxo order types and statuses instead of string literals. No `assert` in production code — invariant violations raise `SaxoException`. | ✅ PASS |
 | **III. Configuration-Driven** | Two new `config.yml` keys: `derivatives_account_id` (required for the feature) and `break_even_offset_points` (default `2`). Exposed as `Configuration` properties. No secret added. | ✅ PASS |
 | **IV. Safe Deployment** | No infrastructure change; no Pulumi/Lambda/DynamoDB change. `prod_config.yml` gets the two keys. | ✅ PASS |
 | **V. Domain Model Integrity** | No candles involved. Positions carry `exchange = saxo` explicitly so the asset link uses `?exchange=saxo` and never infers the venue from `country_code`. | ✅ PASS |
@@ -74,16 +74,20 @@ specs/031-positions-break-even/
 
 ```text
 model/
-├── enum.py                      # + BreakEvenStatus, BreakEvenOutcome, OpenOrderType
+├── enum.py                      # + BreakEvenStatus, OpenOrderType, OrderStatus
 └── position.py                  # NEW - DerivativePosition, ProtectiveStop, Quote, BreakEvenResult
 
 client/
-├── saxo_client.py               # + get_net_positions, get_positions_for_account, get_open_orders_for_account,
-│                                #   get_quote, modify_order_price, set_related_stop_order
+├── saxo_client.py               # + get_net_positions, get_quote, modify_order_price, cancel_orders,
+│                                #   set_stop_order, set_oco_stop_and_limit;
+│                                #   get_open_orders() now returns OpenOrder models (paginated)
 └── mock_saxo_client.py          # + same methods with CFD fixtures (local dev without token)
 
 services/
 └── break_even_service.py        # NEW - pure BE rules + BreakEvenService orchestration
+
+saxo_order/
+└── service.py                   # get_account_open_orders works on OpenOrder
 
 utils/
 └── configuration.py             # + derivatives_account_id, break_even_offset_points

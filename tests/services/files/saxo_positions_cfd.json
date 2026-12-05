@@ -1,0 +1,70 @@
+{
+  "__count": 4,
+  "Data": [
+    {
+      "NetPositionId": "211_CfdOnIndex",
+      "PositionId": "1019942425",
+      "PositionBase": {
+        "AccountId": "CFD-001",
+        "Amount": 1.0,
+        "AssetType": "CfdOnIndex",
+        "OpenPrice": 24140.0,
+        "Uic": 211
+      },
+      "PositionView": {
+        "CurrentPrice": 24238.0,
+        "ProfitLossOnTrade": 98.0,
+        "ProfitLossOnTradeInBaseCurrency": 98.0
+      }
+    },
+    {
+      "NetPositionId": "211_CfdOnIndex",
+      "PositionId": "1019942426",
+      "PositionBase": {
+        "AccountId": "CFD-001",
+        "Amount": 1.0,
+        "AssetType": "CfdOnIndex",
+        "OpenPrice": 24160.0,
+        "Uic": 211
+      },
+      "PositionView": {
+        "CurrentPrice": 24238.0,
+        "ProfitLossOnTrade": 78.0,
+        "ProfitLossOnTradeInBaseCurrency": 78.0
+      }
+    },
+    {
+      "NetPositionId": "4912_CfdOnIndex",
+      "PositionId": "1019942500",
+      "PositionBase": {
+        "AccountId": "CFD-001",
+        "Amount": -1.0,
+        "AssetType": "CfdOnIndex",
+        "OpenPrice": 21020.0,
+        "Uic": 4912
+      },
+      "PositionView": {
+        "CurrentPrice": 20905.0,
+        "ProfitLossOnTrade": 115.0,
+        "ProfitLossOnTradeInBaseCurrency": 98.9
+      }
+    },
+    {
+      "NetPositionId": "3301_CfdOnFutures",
+      "PositionId": "1019942600",
+      "PositionBase": {
+        "AccountId": "CFD-001",
+        "Amount": 3.0,
+        "AssetType": "CfdOnFutures",
+        "OpenPrice": 70.5,
+        "Uic": 3301
+      },
+      "PositionView": {
+        "CurrentPrice": 71.25,
+        "ProfitLossOnTrade": 2.25,
+        "ProfitLossOnTradeInBaseCurrency": 2.07
+      }
+    }
+  ],
+  "MaxRows": 100
+}

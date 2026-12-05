@@ -16,7 +16,7 @@ poetry run python run_api.py        # backend on :8000
 cd frontend && npm run dev          # frontend on :5173
 ```
 
-Without an access token the API uses `MockSaxoClient`, which serves two CFD positions (one eligible long, one protected short) so the UI can be exercised offline.
+Without an access token the API uses `MockSaxoClient`, which serves two CFD positions (one eligible long, one protected short) on the mock account `CFD-001`, so the UI can be exercised offline. Set `derivatives_account_id: "CFD-001"` in your local `config.yml` to see them (do not commit it).
 
 ## Automated checks
 
@@ -33,5 +33,5 @@ cd frontend && npm run lint && npm run build
 3. Open the panel: entry, current price, stop and BE price (entry + 2, tick-rounded) match the Saxo platform.
 4. While price < entry + 2: `BE` is disabled with "price not beyond break-even".
 5. Once price > entry + 2: click `BE` → spinner, then `✓BE` badge; on the platform the stop is now at entry + 2, same order id.
-6. Repeat with a short position; repeat with a position without stop → a new stop appears, related to the position; close the position → the stop disappears.
+6. Repeat with a short position. Position without stop but with a take-profit → TP and BE stop now form an OCO (TP fill cancels the stop). Position without stop nor TP → the `BE` tooltip warns about a standalone stop; after the click a standalone stop appears and the success message repeats the warning; close the position manually → the stop stays working (expected, option A) and must be cancelled by hand.
 7. Set `derivatives_account_id` to an unknown value → the badge shows a configuration error, index cards still load.

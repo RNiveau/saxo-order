@@ -1,5 +1,5 @@
 import os
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 import yaml
 
@@ -168,6 +168,14 @@ class Configuration:
     @property
     def triage_slope_threshold(self) -> float:
         return float(self.config.get("triage_slope_threshold", 1.0))
+
+    @property
+    def derivatives_account_id(self) -> Optional[str]:
+        return self.config.get("derivatives_account_id") or None
+
+    @property
+    def break_even_offset_points(self) -> float:
+        return float(self.config.get("break_even_offset_points", 2.0))
 
     @property
     def app_url(self) -> str:

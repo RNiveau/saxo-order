@@ -16,7 +16,7 @@ Returns the open net positions of the configured derivatives account.
   "total_pnl": 220.0,
   "positions": [
     {
-      "net_position_id": "211__CfdOnIndex",
+      "net_position_id": "211_CfdOnIndex",
       "symbol": "GER40.I",
       "description": "Germany 40",
       "exchange": "saxo",
@@ -31,7 +31,8 @@ Returns the open net positions of the configured derivatives account.
       "stop_prices": [24090.0],
       "break_even_price": 24152.0,
       "status": "eligible",
-      "status_reason": null
+      "status_reason": null,
+      "creates_standalone_stop": false
     }
   ],
   "updated_at": "2026-12-05T10:15:02Z"
@@ -46,30 +47,32 @@ Returns the open net positions of the configured derivatives account.
 
 ## POST `/api/positions/derivatives/{net_position_id}/break-even`
 
-No body. Re-reads the position, quote and stops, then moves/creates stops.
+`net_position_id` is Saxo's opaque `NetPositionId`, URL-encoded by the frontend.
 
-**200** — action performed (fully or partially)
+No body. Re-reads the position, quote and stops, then moves or creates the single stop.
+
+**200** — stop moved or created
 ```json
 {
-  "net_position_id": "211__CfdOnIndex",
-  "outcome": "success",
+  "net_position_id": "211_CfdOnIndex",
   "break_even_price": 24152.0,
-  "updated_stops": [
-    {"order_id": "5001", "previous_price": 24090.0, "new_price": 24152.0, "ok": true, "error": null}
-  ],
-  "message": null
+  "stop": {"order_id": "5001", "previous_price": 24090.0, "new_price": 24152.0},
+  "standalone_stop_created": false
 }
 ```
-`outcome = "partial"` when at least one stop failed and one succeeded; failed entries carry `ok: false, error: "<broker reason>"`.
+`creates_standalone_stop` (GET) is true when the position has no stop and no take-profit: the UI then shows the FR-007c warning. The POST result carries the actual outcome as `standalone_stop_created`.
 
 | Status | When | `detail` |
 |---|---|---|
-| 200 | `success` or `partial` | result above |
+| 200 | stop moved or created | result above |
 | 404 | position no longer open | `position no longer open` |
 | 409 | already protected | `already at break-even` |
 | 409 | price not beyond BE at execution | `price not beyond break-even (<be>)` |
+| 409 | several protective stops | `several stops: manage manually` |
+| 409 | stop size differs from position size | `stop size (<s>) differs from position size (<p>)` |
 | 409 | another action in progress for this position | `break-even already in progress` |
-| 400 | Saxo rejected every change | broker reason (`outcome: rejected` logged) |
+| 400 | Saxo rejected the change | broker reason (logged) |
+| 400 | take-profit replacement failed and the original take-profit could not be re-placed | `take-profit lost (<price>): <broker reason>` — logged at error level |
 | 503 | account not configured | as above |
 
-Every call to this endpoint logs instrument, account, previous stop(s), new stop and outcome (FR-015).
+Every call to this endpoint logs instrument, account, previous stop, new stop, outcome and, in the OCO path, the new take-profit order id (FR-015).

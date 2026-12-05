@@ -1,0 +1,81 @@
+{
+  "__count": 4,
+  "Data": [
+    {
+      "NetPositionId": "211_CfdOnIndex",
+      "NetPositionBase": {
+        "AccountId": "CFD-001",
+        "Amount": 2.0,
+        "AssetType": "CfdOnIndex",
+        "Uic": 211,
+        "CanBeClosed": true,
+        "PositionsAccount": "CFD-001"
+      },
+      "NetPositionView": {
+        "AverageOpenPrice": 24150.0,
+        "CurrentPrice": 24238.0,
+        "CurrentPriceType": "Bid",
+        "PositionCount": 2,
+        "ProfitLossOnTrade": 176.0
+      },
+      "DisplayAndFormat": {
+        "Currency": "EUR",
+        "Decimals": 1,
+        "Description": "Germany 40",
+        "Symbol": "GER40.I"
+      }
+    },
+    {
+      "NetPositionId": "4912_CfdOnIndex",
+      "NetPositionBase": {
+        "AccountId": "CFD-001",
+        "Amount": -1.0,
+        "AssetType": "CfdOnIndex",
+        "Uic": 4912,
+        "CanBeClosed": true,
+        "PositionsAccount": "CFD-001"
+      },
+      "NetPositionView": {
+        "AverageOpenPrice": 21020.0,
+        "CurrentPrice": 20905.0,
+        "CurrentPriceType": "Ask",
+        "PositionCount": 1,
+        "ProfitLossOnTrade": 115.0
+      },
+      "DisplayAndFormat": {
+        "Currency": "USD",
+        "Decimals": 1,
+        "Description": "US Tech 100",
+        "Symbol": "US100.I"
+      }
+    },
+    {
+      "NetPositionId": "3301_CfdOnFutures",
+      "NetPositionBase": {
+        "AccountId": "CFD-001",
+        "Amount": 3.0,
+        "AssetType": "CfdOnFutures",
+        "Uic": 3301
+      },
+      "NetPositionView": {
+        "AverageOpenPrice": 70.5,
+        "CurrentPrice": 71.25,
+        "ProfitLossOnTrade": 2.25
+      }
+    },
+    {
+      "NetPositionId": "4913_CfdOnIndex",
+      "NetPositionBase": {
+        "AccountId": "CFD-001",
+        "Amount": 0.0,
+        "AssetType": "CfdOnIndex",
+        "Uic": 4913
+      },
+      "NetPositionView": {
+        "AverageOpenPrice": 0.0,
+        "CurrentPrice": 8102.0
+      }
+    }
+  ],
+  "MaxRows": 100
+}

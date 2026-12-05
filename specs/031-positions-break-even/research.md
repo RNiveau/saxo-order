@@ -4,28 +4,31 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 
 ## 1. Net positions vs positions
 
-- **Decision**: Read `GET port/v1/netpositions/?ClientKey=..&AccountKey=..&FieldGroups=NetPositionBase,NetPositionView,DisplayAndFormat` for the list, and `GET port/v1/positions/?ClientKey=..&AccountKey=..&FieldGroups=PositionBase` only when a stop must be created.
-- **Rationale**: The spec shows one row per instrument with a size-weighted average entry (Assumptions). `NetPositionView.AverageOpenPrice` is exactly that, and `NetPositionView` also carries `CurrentPrice` and `ProfitLossOnTradeInBaseCurrency`. Creating a related stop needs a `PositionId`, which only the individual positions endpoint gives.
+- **Decision**: Read `GET port/v1/netpositions/?ClientKey=..&AccountKey=..&FieldGroups=NetPositionBase,NetPositionView,DisplayAndFormat` for the list. P&L in account currency is taken from `NetPositionView.ProfitLossOnTradeInBaseCurrency` when present; otherwise `GET port/v1/positions/` is called and `PositionView.ProfitLossOnTradeInBaseCurrency` is summed per `NetPositionId` (see "SIM verification"). All list calls follow `__next` pagination.
+- **Rationale**: The spec shows one row per instrument with a size-weighted average entry (Assumptions). `NetPositionView.AverageOpenPrice` is exactly that, and `NetPositionView` also carries `CurrentPrice`. The documented example does not show the base-currency P&L on net positions, hence the fallback.
+- **`NetPositionId`**: treated as an opaque string (documented example: `GBPUSD_FxSpot`); fixtures use `211_CfdOnIndex`. It is URL-encoded when used as a path segment.
 - **Alternatives**: Aggregate `positions` ourselves — duplicates broker logic and P&L conversion. The existing `get_positions()` (`positions/me?top=50`, no field groups, no account filter) is left untouched for its current callers.
 
 ## 2. Finding the protective stops of a position
 
-- **Decision**: From `GET port/v1/orders/?ClientKey=..&AccountKey=..` keep orders with the same `Uic` and `AssetType` as the net position, `BuySell` opposite to the position direction, and an open order type in {`Stop`, `StopIfTraded`, `StopLimit`}. Trailing stops are excluded (moving them would change their nature). **Verify on SIM**: field name `OpenOrderType` vs `OrderType`, and `Price` as the order price.
+- **Decision**: Use the existing `SaxoClient.get_open_orders()` (`port/v1/orders/me`, all accounts — the same call that already feeds the available-funds validation), now returning `OpenOrder` models with pagination. The service keeps orders of the derivatives account (`account_key`) with `Status == Working` (`OrderStatus.WORKING`), the same `Uic` and `AssetType` as the net position, `BuySell` opposite to the position direction, and an open order type in {`Stop`, `StopIfTraded`, `StopLimit`}. Trailing stops are excluded (moving them would change their nature). The `Working` filter excludes child stops of an entry order that has not filled yet, which would otherwise be mistaken for protection of the current position. Orders without `Price` (e.g. queued market orders) are skipped by the client. The order's `Duration` is kept so a PATCH sends it back unchanged.
 - **Rationale**: This tool's `set_oco_order` / `set_stop_limit_order` place standalone stops that do not appear in the position's `RelatedOpenOrders`; filtering open orders catches both standalone and related stops.
 - **Alternatives**: `RelatedOpenOrders` only — misses standalone stops, which would lead to a duplicate stop being created (Q3 behaviour) on a position that is already protected.
 
 ## 3. Moving a stop: modify in place
 
-- **Decision**: `PATCH trade/v2/orders` with `{AccountKey, OrderId, AssetType, OrderType, OrderPrice, OrderDuration}` — for `StopLimit`, the limit is shifted by the same delta as the stop. Each stop is patched independently; results are aggregated into success / partial / rejected (spec Edge Cases).
+- **Decision**: `PATCH trade/v2/orders` with `{AccountKey, OrderId, AssetType, OrderType, OrderPrice, OrderDuration}` (duration copied from the existing order, never forced to GoodTillCancel) — for `StopLimit`, the limit is shifted by the same delta as the stop. Only one stop is ever patched per action (spec FR-007): the result is success or rejection.
 - **Rationale**: Spec Assumptions require the position never to be unprotected; cancel + recreate opens a window without a stop.
 - **Alternatives**: Cancel + re-place — rejected for the reason above.
 
-## 4. Creating a stop when none exists (Q3 = A)
+## 4. Creating a stop when none exists (Q3 = A, revised 2026-12-06)
 
-- **Decision**: `POST trade/v2/orders` with `{"PositionId": <id>, "Orders": [{AccountKey, Uic, AssetType, BuySell: opposite, Amount: |position amount|, OrderType: "StopIfTraded", OrderPrice: be_price, OrderDuration: GoodTillCancel, ManualOrder: true}]}` — one call per underlying position of the net position.
-- **Rationale**: A related order is cancelled by Saxo when its position closes (spec Assumptions). When the net position has several underlying positions, each gets its own stop sized to its amount, so the sum equals the net size.
-- **Alternatives**: One standalone stop for the full net size — would survive the position's closure and could open a reverse position.
-- **Verify on SIM**: exact body shape for related orders on an existing position.
+Saxo forbids orders related to a position under real-time netting (see "SIM verification"), so a stop cannot be attached to the position.
+
+- **Take-profit present** — exactly one working `Limit` order on the same instrument, closing direction, same size: cancel it (`DELETE trade/v2/orders/{id}?AccountKey=..`), then place an OCO pair with top-level `Orders: [take_profit_limit, be_stop]` (no parent), keeping the take-profit's price and duration, the stop GoodTillCancel. When one leg fills, Saxo cancels the other: no orphan. If the OCO placement fails after the cancel, the original take-profit is re-placed and the error is returned.
+- **No take-profit**: place a standalone `StopIfTraded` for the full size, closing side.
+- **Orphans (option A)**: no tagging and no automatic cleanup. A standalone stop left after a manual close stays working and can open a reverse position; the UI warns about it (FR-007c).
+- **Alternatives rejected**: tagging with `ExternalReference` + periodic cleanup (option B — rejected by the owner as unnecessary machinery); refusing (option C — the owner wants one-click protection).
 
 ## 5. Quote for eligibility and re-validation
 
@@ -54,3 +57,25 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 ## 10. Concurrency guard
 
 - **Decision**: Frontend disables the row while pending (FR-010). Backend additionally keeps a per-process `asyncio.Lock` keyed by net position id so two tabs cannot double-submit; a second request while locked returns 409.
+
+## SIM verification (T002)
+
+No SIM token was available in the implementation environment, so the shapes below were verified against the official Saxo OpenAPI reference and "learn" pages (developer.saxo), not against live SIM responses. Fixtures in `tests/services/files/saxo_*_cfd.json` are built from those documented shapes. A SIM smoke test remains part of T029.
+
+| Item | Result | Source |
+|---|---|---|
+| `port/v1/netpositions` wrapper | `{"Data": [...]}`; items carry `NetPositionId`, `NetPositionBase` (`Amount`, `AssetType`, `Uic`), `NetPositionView` (`AverageOpenPrice`, `CurrentPrice`, `ProfitLossOnTrade`) | confirmed (reference example) |
+| `NetPositionView.ProfitLossOnTradeInBaseCurrency` | **absent** from the documented example | ⇒ P&L in account currency is summed from `port/v1/positions` `PositionView.ProfitLossOnTradeInBaseCurrency` (confirmed there), grouped by `NetPositionId` |
+| `DisplayAndFormat` on netpositions | accepted as a field group; response shape documented on infoprices (`Symbol`, `Description`, `Decimals`, `Currency`) | partially confirmed — parser falls back to `NetPositionId` / 2 decimals when absent |
+| `port/v1/orders` order type field | `OpenOrderType` (request side uses `OrderType`) | confirmed (reference example) |
+| `port/v1/orders` price | `Price`; duration is `Duration` | confirmed; `StopLimitPrice` not in the example → read as optional |
+| `RelatedPositionId` / `RelatedOpenOrders` | not in documented examples | not used |
+| `trade/v1/infoprices` | `Quote.Bid`, `Quote.Ask`; `MarketState` already read by the existing `get_price` | Bid/Ask presence when closed not documented → `get_quote` raises `SaxoException` when missing |
+| `PATCH trade/v2/orders` | id in body; "all fields relevant for that order must be provided" — send `AccountKey`, `OrderId`, `AssetType`, `OrderType`, `OrderPrice`, `Amount`, `BuySell`, `Uic`, `OrderDuration` (+ `StopLimitPrice` for StopLimit) | confirmed (learn page example) |
+| Placeable order types | include `Stop`, `StopIfTraded`, `StopLimit`, `TrailingStop`, `TrailingStopIfTraded` | confirmed (enum schema) |
+| Tick size | `TickSize`, `TickSizeStopOrder`, `TickSizeScheme {DefaultTickSize, Elements[{HighPrice, TickSize}]}` (scheme relevant for stocks / CFDs on stocks) | confirmed (schema) — use `TickSizeStopOrder` when present, else the scheme element for the price, else `TickSize` |
+| **Related order on an existing position** | **only on End-of-Day netting.** With real-time (intraday) netting: "It is not possible to place orders related to an individual position." | confirmed (learn pages) |
+
+### Impact on §4 — resolved
+
+Decisions recorded on 2026-12-06 (spec Clarifications): OCO with the take-profit when there is one, otherwise a standalone stop; orphans handled by option A (accepted risk, UI warning, no cleanup). §4 above is the resulting design.

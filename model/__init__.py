@@ -15,6 +15,7 @@ from model.backtest import (  # noqa: F401
 from model.enum import (  # noqa: F401
     AlertType,
     AssetType,
+    BreakEvenStatus,
     Conviction,
     Currency,
     DayStatus,
@@ -22,6 +23,8 @@ from model.enum import (  # noqa: F401
     ExitReason,
     IndicatorName,
     MarketName,
+    OpenOrderType,
+    OrderStatus,
     OrderType,
     Provenance,
     Signal,
@@ -35,6 +38,14 @@ from model.market import (  # noqa: F401
     EUMarket,
     Market,
     USMarket,
+)
+from model.position import (  # noqa: F401
+    BreakEvenResult,
+    DerivativePosition,
+    OpenOrder,
+    ProtectiveStop,
+    Quote,
+    StopChange,
 )
 from model.workflow import (  # noqa: F401
     BollingerBands,

@@ -3,9 +3,32 @@ from unittest.mock import MagicMock
 import pytest
 
 from client.saxo_client import SaxoClient
-from model import Account, Direction, Order, OrderType
+from model import (
+    Account,
+    Direction,
+    OpenOrder,
+    OpenOrderType,
+    Order,
+    OrderStatus,
+    OrderType,
+)
 from saxo_order.services.order_service import OrderService
 from utils.exception import SaxoException
+
+
+def _buy_order(account_key: str, amount: float, price: float) -> OpenOrder:
+    return OpenOrder(
+        order_id="order",
+        account_key=account_key,
+        uic=1,
+        asset_type="Stock",
+        direction=Direction.BUY,
+        open_order_type=OpenOrderType.LIMIT,
+        price=price,
+        amount=amount,
+        status=OrderStatus.WORKING,
+        duration_type="GoodTillCancel",
+    )
 
 
 @pytest.fixture
@@ -274,14 +297,7 @@ class TestOrderService:
             # committed to other open buy orders on this account.
             (
                 110.0,
-                [
-                    {
-                        "AccountKey": "test-account-123",
-                        "BuySell": "Buy",
-                        "Amount": 95,
-                        "Price": 100.0,
-                    }
-                ],
+                [_buy_order("test-account-123", 95, 100.0)],
                 100_000.0,
                 "Not enough money",
             ),
