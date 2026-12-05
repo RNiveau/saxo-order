@@ -363,6 +363,8 @@ function OrderModal({
   const [strategy, setStrategy] = useState<string>('');
   const [signal, setSignal] = useState<string>('');
   const [comment, setComment] = useState<string>('');
+  const [longTerm, setLongTerm] = useState(false);
+  const [longTermComment, setLongTermComment] = useState<string>('');
   const [lineNumber, setLineNumber] = useState<string>('');
   const [stopped, setStopped] = useState(false);
   const [beStopped, setBeStopped] = useState(false);
@@ -392,6 +394,8 @@ function OrderModal({
       setSignal(defaultSignal);
     }
   };
+
+  const isSaxoAccount = !accountId.startsWith('binance_') && !accountId.startsWith('ouinex_');
 
   const calculateRiskReward = () => {
     const stopNum = parseFloat(stop);
@@ -432,7 +436,7 @@ function OrderModal({
       }
 
       if (positionType === 'open') {
-        await reportService.createGSheetOrder({
+        const response = await reportService.createGSheetOrder({
           account_id: accountId,
           from_date: fromDate,
           order_index: orderIndex,
@@ -441,7 +445,12 @@ function OrderModal({
           strategy: strategy,
           signal: signal,
           comment: comment || undefined,
+          long_term: isSaxoAccount && longTerm,
+          long_term_comment: isSaxoAccount && longTerm ? longTermComment || undefined : undefined,
         });
+        if (response.status === 'warning') {
+          window.alert(response.message);
+        }
       } else {
         // Update mode
         if (!lineNumber) {
@@ -624,6 +633,31 @@ function OrderModal({
                   rows={3}
                 />
               </div>
+              {isSaxoAccount && (
+                <>
+                  <div className="form-group checkbox-group">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={longTerm}
+                        onChange={(e) => setLongTerm(e.target.checked)}
+                      />
+                      Investissement long terme
+                    </label>
+                  </div>
+                  {longTerm && (
+                    <div className="form-group">
+                      <label>Commentaire long terme:</label>
+                      <textarea
+                        value={longTermComment}
+                        onChange={(e) => setLongTermComment(e.target.value)}
+                        placeholder="Ex: Première zone mensuel"
+                        rows={2}
+                      />
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           ) : (
             <div className="form-section">

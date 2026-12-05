@@ -1,4 +1,5 @@
 import locale
+import re
 from datetime import datetime
 from typing import Any, List, Optional
 
@@ -29,6 +30,7 @@ class GSheetClient:
         key_path: str,
         spreadsheet_id: str,
         trade_republic_sheet_name: str = "ETF / DCA",
+        long_term_sheet_name: str = "Portefeuille investissement",
     ) -> None:
         credentials = Credentials.from_service_account_file(
             key_path, scopes=["https://www.googleapis.com/auth/spreadsheets"]
@@ -37,18 +39,11 @@ class GSheetClient:
         self.spreadsheet_id = spreadsheet_id
         self.sheet_name = "Liste d’ordre"
         self.trade_republic_sheet_name = trade_republic_sheet_name
+        self.long_term_sheet_name = long_term_sheet_name
 
     def _get_sheet_id(self):
-        spreadsheet = (
-            self.client.spreadsheets()
-            .get(spreadsheetId=self.spreadsheet_id)
-            .execute()
-        )
-        sheets = spreadsheet.get("sheets", [])
-        for sheet in sheets:
-            if sheet["properties"]["title"] == self.sheet_name:
-                return sheet["properties"]["sheetId"]
-        return None
+        properties = self._get_sheet_properties(self.sheet_name)
+        return None if properties is None else properties["sheetId"]
 
     def _generate_r_v_block(self, order: Order, number_rows: int) -> List:
         taxes = Taxes(0, 0) if order.taxes is None else order.taxes
@@ -135,16 +130,12 @@ class GSheetClient:
         return self._get_number_rows_for_sheet(self.sheet_name)
 
     def _get_number_rows_for_sheet(self, sheet_name: str) -> Optional[int]:
-        spreadsheet = (
-            self.client.spreadsheets()
-            .get(spreadsheetId=self.spreadsheet_id)
-            .execute()
+        properties = self._get_sheet_properties(sheet_name)
+        return (
+            None
+            if properties is None
+            else properties["gridProperties"]["rowCount"]
         )
-        sheets = spreadsheet.get("sheets", [])
-        for sheet in sheets:
-            if sheet["properties"]["title"] == sheet_name:
-                return sheet["properties"]["gridProperties"]["rowCount"]
-        return None
 
     def _generate_row(
         self, account: Account, order: Order, original_order: Order
@@ -341,10 +332,7 @@ class GSheetClient:
             .execute()
         )
 
-        new_row_index = (
-            int(result["updates"]["updatedRange"].split(":")[0].split("A")[1])
-            - 1
-        )
+        new_row_index = self.get_appended_row(result) - 1
         sheet_id = self._get_sheet_id()
         background_color = (
             None
@@ -374,6 +362,92 @@ class GSheetClient:
             spreadsheetId=self.spreadsheet_id, body={"requests": requests}
         ).execute()
         return result
+
+    @staticmethod
+    def get_appended_row(append_result: Any) -> int:
+        updated_range = append_result["updates"]["updatedRange"]
+        match = re.search(r"!\$?[A-Z]+\$?(\d+)", updated_range)
+        if match is None:
+            raise ValueError(f"Cannot read row from range '{updated_range}'")
+        return int(match.group(1))
+
+    def _generate_long_term_row(
+        self, base_row: int, comment: Optional[str]
+    ) -> List:
+        def ref(column: str) -> str:
+            return f"'{self.sheet_name}'!{column}{base_row}"
+
+        def optional_ref(column: str) -> str:
+            return f'=IF(ISBLANK({ref(column)}),"",{ref(column)})'
+
+        return [
+            f"={ref('A')}",
+            f"={ref('U')}",
+            f"={ref('C')}",
+            optional_ref("D"),
+            f"={ref('F')}",
+            optional_ref("AB"),
+            optional_ref("W"),
+            optional_ref("X"),
+            optional_ref("Z"),
+            optional_ref("AG"),
+            comment or "",
+        ]
+
+    def _get_sheet_properties(self, sheet_name: str) -> Optional[Any]:
+        spreadsheet = (
+            self.client.spreadsheets()
+            .get(spreadsheetId=self.spreadsheet_id)
+            .execute()
+        )
+        for sheet in spreadsheet.get("sheets", []):
+            if sheet["properties"]["title"] == sheet_name:
+                return sheet["properties"]
+        return None
+
+    def append_long_term_row(
+        self, base_row: int, comment: Optional[str] = None
+    ) -> Any:
+        properties = self._get_sheet_properties(self.long_term_sheet_name)
+        if properties is None:
+            raise ValueError(f"Sheet '{self.long_term_sheet_name}' not found")
+        sheet = f"'{self.long_term_sheet_name}'"
+        used_rows = (
+            self.client.spreadsheets()
+            .values()
+            .get(spreadsheetId=self.spreadsheet_id, range=f"{sheet}!C:C")
+            .execute()
+            .get("values", [])
+        )
+        target_row = len(used_rows) + 1
+        if target_row > properties["gridProperties"]["rowCount"]:
+            self.client.spreadsheets().batchUpdate(
+                spreadsheetId=self.spreadsheet_id,
+                body={
+                    "requests": [
+                        {
+                            "appendDimension": {
+                                "sheetId": properties["sheetId"],
+                                "dimension": "ROWS",
+                                "length": 1,
+                            }
+                        }
+                    ]
+                },
+            ).execute()
+        return (
+            self.client.spreadsheets()
+            .values()
+            .update(
+                spreadsheetId=self.spreadsheet_id,
+                range=f"{sheet}!C{target_row}:M{target_row}",
+                valueInputOption="USER_ENTERED",
+                body={
+                    "values": [self._generate_long_term_row(base_row, comment)]
+                },
+            )
+            .execute()
+        )
 
     def _generate_etf_dca_row(
         self, transaction: TradeRepublicTransaction, row_number: int

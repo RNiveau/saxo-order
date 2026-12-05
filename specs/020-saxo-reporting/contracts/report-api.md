@@ -99,13 +99,22 @@ Create a new position row in the Google Sheets journal.
   "objective": 160.00,
   "strategy": "BREAKOUT",
   "signal": "BULLISH_ENGULFING",
-  "comment": "Daily breakout after 3w consolidation"
+  "comment": "Daily breakout after 3w consolidation",
+  "long_term": false,
+  "long_term_comment": null
 }
+```
+
+`long_term` (optional, default `false`, US7, Saxo accounts only — `400` otherwise): when `true`, a row is also appended at the end of the "Portefeuille investissement" tab; columns C→L are formulas referencing the new "Liste d’ordre" row, column M receives `long_term_comment` (optional, ignored when `long_term` is `false`).
+
+**Response 200 — base row created but long-term row not written**
+```json
+{ "status": "warning", "message": "Order created at line 57 of 'Liste d’ordre' but the row could not be added to 'Portefeuille investissement': ..." }
 ```
 
 **Response 200**
 ```json
-{ "status": "ok", "message": "Order added to gsheet" }
+{ "status": "success", "message": "Order created in Google Sheets" }
 ```
 
 **Errors**

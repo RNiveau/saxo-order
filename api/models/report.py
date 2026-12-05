@@ -89,6 +89,8 @@ class CreateGSheetOrderRequest(BaseModel):
     strategy: Strategy
     signal: Signal
     comment: Optional[str] = None
+    long_term: bool = False
+    long_term_comment: Optional[str] = None
 
     @field_validator("strategy", mode="before")
     @classmethod

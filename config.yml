@@ -2,6 +2,7 @@ auth_url: https://sim.logonvalidation.net/
 saxo_url: https://gateway.saxobank.com/sim/openapi/
 spreadsheet_id: 1nQiFW9Hs8tpXWIPlAg1Rj51ONPA2eJCmfUtFTzTPoBY
 trade_republic_sheet_name: "ETF / DCA"
+long_term_sheet_name: "Portefeuille investissement"
 anthropic_model: claude-sonnet-5
 triage_slope_threshold: 1.0
 ouinex_graphql_url: https://live-api.ouinex.com/graphql

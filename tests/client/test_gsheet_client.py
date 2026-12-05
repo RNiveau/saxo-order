@@ -2,6 +2,8 @@ from datetime import datetime
 from typing import Any, Dict
 from unittest.mock import MagicMock
 
+import pytest
+
 from client.gsheet_client import GSheetClient
 from model import (
     Account,
@@ -421,3 +423,96 @@ class TestAppendEtfDcaRows:
         )
 
         assert [row[3] for row in rows] == ["", "", "", ""]
+
+
+class MockLongTermGsheetClient(GSheetClient):
+    def __init__(self) -> None:
+        self.sheet_name = "Liste d’ordre"
+        self.long_term_sheet_name = "Portefeuille investissement"
+        self.spreadsheet_id = "spreadsheet-id"
+        self.client = MagicMock()
+
+
+class TestLongTermRow:
+    def test_get_appended_row(self):
+        result = {"updates": {"updatedRange": "'Liste d’ordre'!A123:AP123"}}
+
+        assert GSheetClient.get_appended_row(result) == 123
+
+    def test_row_references_base_row(self):
+        client = MockLongTermGsheetClient()
+
+        row = client._generate_long_term_row(42, "Première zone mensuel")
+
+        ref = "'Liste d’ordre'!"
+        assert row == [
+            f"={ref}A42",
+            f"={ref}U42",
+            f"={ref}C42",
+            f'=IF(ISBLANK({ref}D42),"",{ref}D42)',
+            f"={ref}F42",
+            f'=IF(ISBLANK({ref}AB42),"",{ref}AB42)',
+            f'=IF(ISBLANK({ref}W42),"",{ref}W42)',
+            f'=IF(ISBLANK({ref}X42),"",{ref}X42)',
+            f'=IF(ISBLANK({ref}Z42),"",{ref}Z42)',
+            f'=IF(ISBLANK({ref}AG42),"",{ref}AG42)',
+            "Première zone mensuel",
+        ]
+
+    def test_row_without_comment(self):
+        client = MockLongTermGsheetClient()
+
+        row = client._generate_long_term_row(42, None)
+
+        assert row[-1] == ""
+
+    def _mock_sheet(self, client, used_rows: int, grid_rows: int):
+        client.client.spreadsheets().get().execute.return_value = {
+            "sheets": [
+                {
+                    "properties": {
+                        "title": "Portefeuille investissement",
+                        "sheetId": 7,
+                        "gridProperties": {"rowCount": grid_rows},
+                    }
+                }
+            ]
+        }
+        values = client.client.spreadsheets().values()
+        values.get().execute.return_value = {"values": [["x"]] * used_rows}
+        return values
+
+    def test_long_term_row_written_after_last_used_row(self):
+        client = MockLongTermGsheetClient()
+        values = self._mock_sheet(client, used_rows=30, grid_rows=100)
+
+        client.append_long_term_row(42, "comment")
+
+        call_kwargs = values.update.call_args.kwargs
+        assert call_kwargs["range"] == "'Portefeuille investissement'!C31:M31"
+        assert call_kwargs["valueInputOption"] == "USER_ENTERED"
+        client.client.spreadsheets().batchUpdate.assert_not_called()
+
+    def test_long_term_row_extends_full_grid(self):
+        client = MockLongTermGsheetClient()
+        self._mock_sheet(client, used_rows=30, grid_rows=30)
+
+        client.append_long_term_row(42, "comment")
+
+        body = client.client.spreadsheets().batchUpdate.call_args.kwargs[
+            "body"
+        ]
+        assert body["requests"][0]["appendDimension"] == {
+            "sheetId": 7,
+            "dimension": "ROWS",
+            "length": 1,
+        }
+
+    def test_long_term_tab_missing_raises(self):
+        client = MockLongTermGsheetClient()
+        client.client.spreadsheets().get().execute.return_value = {
+            "sheets": []
+        }
+
+        with pytest.raises(ValueError, match="not found"):
+            client.append_long_term_row(42, "comment")

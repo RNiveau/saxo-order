@@ -17,7 +17,7 @@ from api.models.report import (
 )
 from api.services.binance_report_service import BinanceReportService
 from api.services.ouinex_report_service import OuinexReportService
-from api.services.report_service import ReportService
+from api.services.report_service import LongTermSheetError, ReportService
 from model import Signal, Strategy
 from utils.exception import OuinexException, SaxoException
 from utils.logger import Logger
@@ -206,6 +206,17 @@ async def create_gsheet_order(
         else:
             report_service = saxo_report_service
 
+        long_term_kwargs: dict = {}
+        if request.long_term:
+            if not isinstance(report_service, ReportService):
+                raise ValueError(
+                    "Long-term investment is only available for Saxo accounts"
+                )
+            long_term_kwargs = {
+                "long_term": True,
+                "long_term_comment": request.long_term_comment,
+            }
+
         # Get orders using the same from_date as the frontend used
         orders = await _get_orders_report(
             report_service, request.account_id, request.from_date
@@ -216,7 +227,6 @@ async def create_gsheet_order(
 
         order = orders[request.order_index]
 
-        # Create in Google Sheets
         await _create_gsheet_order(
             report_service,
             account_id=request.account_id,
@@ -226,6 +236,7 @@ async def create_gsheet_order(
             strategy=request.strategy,
             signal=request.signal,
             comment=request.comment,
+            **long_term_kwargs,
         )
 
         return {
@@ -233,6 +244,9 @@ async def create_gsheet_order(
             "message": "Order created in Google Sheets",
         }
 
+    except LongTermSheetError as e:
+        logger.error(f"Long-term row not written: {e}")
+        return {"status": "warning", "message": str(e)}
     except ValueError as e:
         logger.error(f"Invalid request: {e}")
         raise HTTPException(status_code=400, detail=str(e))

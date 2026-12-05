@@ -536,6 +536,8 @@ export interface CreateGSheetOrderRequest {
   strategy?: string;
   signal?: string;
   comment?: string;
+  long_term?: boolean;
+  long_term_comment?: string;
 }
 
 export interface UpdateGSheetOrderRequest {
