@@ -903,3 +903,46 @@ class TestBreakEvenOrders:
         assert requests[0].method == "DELETE"
         assert requests[0].url.path == "/trade/v2/orders/1,2"
         assert requests[0].url.params["AccountKey"] == "cfd-key"
+
+
+class TestSetOcoOrder:
+    async def test_limit_and_stop_legs(self):
+        requests: List[httpx.Request] = []
+        limit = Order(
+            code="AI:xpar",
+            price=180.0,
+            quantity=10,
+            direction=Direction.SELL,
+            type=OrderType.OCO,
+        )
+        stop = Order(
+            code="AI:xpar",
+            price=150.0,
+            quantity=10,
+            direction=Direction.SELL,
+            type=OrderType.OCO,
+        )
+
+        async with build_client(
+            _recording_handler(
+                requests, {"Orders": [{"OrderId": "1"}, {"OrderId": "2"}]}
+            )
+        ) as client:
+            await client.set_oco_order(CFD_ACCOUNT, limit, stop, 123)
+
+        def leg(order_type: str, price: float) -> dict:
+            return {
+                "AccountKey": "cfd-key",
+                "Amount": 10,
+                "AssetType": "Stock",
+                "BuySell": "Sell",
+                "OrderDuration": {"DurationType": "GoodTillCancel"},
+                "ManualOrder": True,
+                "OrderPrice": price,
+                "OrderType": order_type,
+                "Uic": 123,
+            }
+
+        assert json.loads(requests[0].content) == {
+            "Orders": [leg("Limit", 180.0), leg("StopIfTraded", 150.0)]
+        }

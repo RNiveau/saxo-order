@@ -592,36 +592,33 @@ class SaxoClient:
         account: Account,
         limit_order: Order,
         stop_order: Order,
-        saxo_uic: str,
+        saxo_uic: str | int,
     ) -> Any:
-        saxo_limit_order = {
-            "AccountKey": account.key,
-            "Amount": limit_order.quantity,
-            "AssetType": limit_order.asset_type,
-            "BuySell": limit_order.direction,
-            "OrderDuration": {"DurationType": "GoodTillCancel"},
-            "ManualOrder": True,
-            "OrderPrice": limit_order.price,
-            "OrderType": "Limit",
-            "Uic": saxo_uic,
+        if limit_order.direction is None or stop_order.direction is None:
+            raise SaxoException("OCO orders need a direction")
+        data = {
+            "Orders": [
+                self._single_order(
+                    account,
+                    saxo_uic,
+                    limit_order.asset_type,
+                    limit_order.direction,
+                    limit_order.quantity,
+                    OpenOrderType.LIMIT,
+                    limit_order.price,
+                ),
+                self._single_order(
+                    account,
+                    saxo_uic,
+                    stop_order.asset_type,
+                    stop_order.direction,
+                    stop_order.quantity,
+                    OpenOrderType.STOP_IF_TRADED,
+                    stop_order.price,
+                ),
+            ]
         }
-        saxo_stop_order = {
-            "AccountKey": account.key,
-            "Amount": stop_order.quantity,
-            "AssetType": stop_order.asset_type,
-            "BuySell": stop_order.direction,
-            "OrderDuration": {"DurationType": "GoodTillCancel"},
-            "ManualOrder": True,
-            "OrderPrice": stop_order.price,
-            "OrderType": "StopIfTraded",
-            "Uic": saxo_uic,
-        }
-        data = {"Orders": [saxo_limit_order, saxo_stop_order]}
-        response = await self._request(
-            "POST", f"{self.configuration.saxo_url}trade/v2/orders", json=data
-        )
-        self._check_order_response(response, data)
-        return response.json()
+        return await self._place(data)
 
     @staticmethod
     def _order_duration(
@@ -666,7 +663,7 @@ class SaxoClient:
     def _single_order(
         self,
         account: Account,
-        uic: int,
+        uic: str | int,
         asset_type: str,
         direction: Direction,
         amount: float,
