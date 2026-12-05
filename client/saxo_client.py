@@ -276,6 +276,11 @@ class SaxoClient:
         )
         open_orders = []
         for order in orders:
+            if "Price" not in order:
+                self.logger.debug(
+                    f"Skip open order {order.get('OrderId')} without price"
+                )
+                continue
             try:
                 open_orders.append(self._to_open_order(order))
             except (KeyError, ValueError) as e:

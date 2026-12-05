@@ -9,7 +9,7 @@ All entities are in-memory, built from live Saxo data. Nothing is persisted.
 | `Direction` (existing) | `Buy`, `Sell` | position direction (Buy = long) and stop side |
 | `BreakEvenStatus` (new) | `protected`, `eligible`, `not_eligible` | derived per position |
 | `BreakEvenOutcome` (new) | `success`, `partial`, `rejected` | result of an action |
-| `OpenOrderType` (new) | `Stop`, `StopIfTraded`, `StopLimit` | Saxo open-order types considered protective |
+| `OpenOrderType` (new) | `Limit`, `Stop`, `StopIfTraded`, `StopLimit` | Saxo open-order types the feature reasons about; protective stops are the explicit set {`Stop`, `StopIfTraded`, `StopLimit`} |
 | `OrderStatus` (new) | `Working` | only working orders can protect a position |
 
 ## `Quote` (`model/position.py`)
@@ -94,8 +94,8 @@ A `DerivativePosition` (with its `stops` filled) plus the derived `break_even_pr
 ## Rules (`services/break_even_service.py`)
 
 - `break_even_price(position, offset, tick)`: entry ± offset, rounded to tick away from entry.
-- Protective stops: open orders of the derivatives account with `status == OrderStatus.WORKING`, same `uic` and `asset_type`, closing side, `open_order_type` in `OpenOrderType`.
-- Take-profit: exactly one open order of the account with `status == OrderStatus.WORKING`, `open_order_type == "Limit"`, same `uic` and `asset_type`, closing side, `amount == position.amount`. Zero or several matches → no take-profit.
+- Protective stops: open orders of the derivatives account with `status == OrderStatus.WORKING`, same `uic` and `asset_type`, closing side, `open_order_type` in the explicit set {`STOP`, `STOP_IF_TRADED`, `STOP_LIMIT`} (module constant `PROTECTIVE_STOP_TYPES`; `LIMIT` is excluded).
+- Take-profit: exactly one open order of the account with `status == OrderStatus.WORKING`, `open_order_type == OpenOrderType.LIMIT`, same `uic` and `asset_type`, closing side, `amount == position.amount`. Zero or several matches → no take-profit.
 - `status(position, be, quote)` — evaluated in this order:
   - `not_eligible` with reason `stop size (<s>) exceeds position size (<p>)` if the stops' total amount > position amount;
   - `protected` if the stops' total amount == position amount and every stop is at/beyond `be` in the profitable direction;

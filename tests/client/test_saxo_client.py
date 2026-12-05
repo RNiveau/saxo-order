@@ -684,7 +684,7 @@ class TestDerivativePositions:
         assert stop.duration_type == "GoodTillCancel"
         assert stop_limit.open_order_type == OpenOrderType.STOP_LIMIT
         assert stop_limit.limit_price == 21025.0
-        assert limit.open_order_type == "Limit"
+        assert limit.open_order_type == OpenOrderType.LIMIT
         assert pending_child.status == "NotWorking"
 
     async def test_malformed_open_order_is_skipped_not_fatal(self):

@@ -64,7 +64,7 @@ No body. Re-reads the position, quote and stops, then moves/creates stops.
   "standalone_stop_created": false
 }
 ```
-`creates_standalone_stop` is true when the position has no stop and no take-profit: the UI then shows the FR-007c warning. The POST result carries the same flag as `standalone_stop_created`.
+`creates_standalone_stop` is true when the position has no stop and no take-profit, or when its stops cover less than the position: the UI then shows the FR-007c warning. The POST result carries the same flag as `standalone_stop_created`.
 
 `outcome = "partial"` when at least one stop failed and one succeeded; failed entries carry `ok: false, error: "<broker reason>"`.
 
@@ -74,8 +74,10 @@ No body. Re-reads the position, quote and stops, then moves/creates stops.
 | 404 | position no longer open | `position no longer open` |
 | 409 | already protected | `already at break-even` |
 | 409 | price not beyond BE at execution | `price not beyond break-even (<be>)` |
+| 409 | stops larger than the position | `stop size (<s>) exceeds position size (<p>)` |
 | 409 | another action in progress for this position | `break-even already in progress` |
 | 400 | Saxo rejected every change | broker reason (`outcome: rejected` logged) |
+| 400 | take-profit replacement failed and the original take-profit could not be re-placed | `take-profit lost (<price>): <broker reason>` — logged at error level |
 | 503 | account not configured | as above |
 
 Every call to this endpoint logs instrument, account, previous stop(s), new stop and outcome (FR-015).

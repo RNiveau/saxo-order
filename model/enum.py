@@ -137,6 +137,7 @@ class AlertType(EnumWithGetValue):
 
 
 class OpenOrderType(EnumWithGetValue):
+    LIMIT = "Limit"
     STOP = "Stop"
     STOP_IF_TRADED = "StopIfTraded"
     STOP_LIMIT = "StopLimit"
