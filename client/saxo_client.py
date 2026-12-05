@@ -67,6 +67,7 @@ class SaxoClient:
         # Cache for 5min intraday data with 5 min TTL (only for horizon=5)
         self.intraday_data_cache: TTLCache = TTLCache(maxsize=256, ttl=300)
         self.asset_cache: LRUCache = LRUCache(maxsize=256)
+        self.asset_detail_cache: LRUCache = LRUCache(maxsize=256)
         self._refresh_lock = asyncio.Lock()
         self.http = httpx.AsyncClient(
             headers={
@@ -612,6 +613,16 @@ class SaxoClient:
         return response.json()
 
     async def get_asset_detail(
+        self, saxo_uic: str | int, asset_type: str
+    ) -> Dict:
+        key = (str(saxo_uic), asset_type)
+        if key not in self.asset_detail_cache:
+            self.asset_detail_cache[key] = await self._fetch_asset_detail(
+                saxo_uic, asset_type
+            )
+        return self.asset_detail_cache[key]
+
+    async def _fetch_asset_detail(
         self, saxo_uic: str | int, asset_type: str
     ) -> Dict:
         asset_http = await self._request(

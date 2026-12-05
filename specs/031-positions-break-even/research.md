@@ -32,7 +32,7 @@ Saxo forbids orders related to a position under real-time netting (see "SIM veri
 
 ## 5. Quote for eligibility and re-validation
 
-- **Decision**: New `get_quote(uic, asset_type) -> Quote(bid, ask, market_state)` from `trade/v1/infoprices`. Long eligible iff `bid > be_price`; short eligible iff `ask < be_price`. Re-validated at execution time (FR-009).
+- **Decision**: New `get_quote(uic, asset_type) -> Quote(bid, ask, market_state)` from `trade/v1/infoprices`, used at execution time (FR-009). Long eligible iff `bid > be_price`; short eligible iff `ask < be_price`. For the list (refreshed every 60 s), the status uses `NetPositionView.CurrentPrice`, already on the closing side (`CurrentPriceType` Bid for a long, Ask for a short), to avoid one quote call per position per refresh.
 - **Rationale**: A long's stop is a sell stop triggered on the bid; checking the ask would allow a stop that triggers immediately. `get_price()` returns `1.0` when the market is closed, which would make every long look ineligible and every short eligible.
 - **Market closed**: the last bid/ask is still returned; the action is attempted and any broker rejection surfaces on the row (spec Edge Cases).
 

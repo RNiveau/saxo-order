@@ -216,6 +216,11 @@ class MockSaxoClient:
             duration_type="GoodTillCancel",
         )
 
+    async def get_asset_detail(
+        self, saxo_uic: str | int, asset_type: str
+    ) -> Dict:
+        return {"Uic": saxo_uic, "AssetType": asset_type, "TickSize": 1.0}
+
     async def get_quote(self, saxo_uic: int, asset_type: str) -> Quote:
         prices = {211: (24237.0, 24238.0), 4912: (20904.0, 20905.0)}
         bid, ask = prices.get(saxo_uic, (100.0, 100.5))

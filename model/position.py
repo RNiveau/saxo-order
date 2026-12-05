@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional, Union
 
 from model.enum import (
+    BreakEvenStatus,
     Direction,
     Exchange,
     OpenOrderType,
@@ -63,6 +64,15 @@ class DerivativePosition:
     def pnl_points(self) -> float:
         delta = self.current_price - self.average_open_price
         return delta if self.direction == Direction.BUY else -delta
+
+
+@dataclass
+class PositionRow:
+    position: DerivativePosition
+    break_even_price: float
+    status: BreakEvenStatus
+    status_reason: Optional[str]
+    creates_standalone_stop: bool
 
 
 @dataclass

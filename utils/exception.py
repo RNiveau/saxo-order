@@ -12,3 +12,7 @@ class AnthropicException(Exception):
 
 class OuinexException(Exception):
     pass
+
+
+class DerivativesAccountNotConfigured(Exception):
+    pass
