@@ -27,6 +27,7 @@ export function PositionsBadge({ data, error, onRefresh }: PositionsBadgeProps) 
   const [rowMessages, setRowMessages] = useState<Record<string, RowMessage>>({});
   const navigate = useNavigate();
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const inFlight = useRef<Set<string>>(new Set());
   const containerRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -64,10 +65,22 @@ export function PositionsBadge({ data, error, onRefresh }: PositionsBadgeProps) 
 
   const handleBreakEven = async (position: DerivativePosition) => {
     const id = position.net_position_id;
+    if (inFlight.current.has(id)) {
+      return;
+    }
+    inFlight.current.add(id);
     setPendingIds((ids) => new Set(ids).add(id));
+    setRowMessages((messages) => {
+      const next = { ...messages };
+      delete next[id];
+      return next;
+    });
     try {
       const result = await positionsService.moveToBreakEven(id);
-      const text = `Stop moved to ${result.break_even_price}`;
+      const text =
+        result.stop.previous_price === null
+          ? `Stop created at ${result.break_even_price}`
+          : `Stop moved to ${result.break_even_price}`;
       setRowMessage(id, {
         tone: 'success',
         text: result.standalone_stop_created ? `${text}. ${STANDALONE_STOP_WARNING}` : text,
@@ -81,6 +94,7 @@ export function PositionsBadge({ data, error, onRefresh }: PositionsBadgeProps) 
             : 'Break-even failed',
       });
     } finally {
+      inFlight.current.delete(id);
       setPendingIds((ids) => {
         const next = new Set(ids);
         next.delete(id);

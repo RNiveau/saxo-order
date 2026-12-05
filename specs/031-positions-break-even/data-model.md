@@ -10,6 +10,7 @@ All entities are in-memory, built from live Saxo data. Nothing is persisted.
 | `BreakEvenStatus` (new) | `protected`, `eligible`, `not_eligible` | derived per position |
 | `OpenOrderType` (new) | `Limit`, `Stop`, `StopIfTraded`, `StopLimit` | Saxo open-order types the feature reasons about; protective stops are the explicit set {`Stop`, `StopIfTraded`, `StopLimit`} |
 | `OrderStatus` (new) | `Working` | only working orders can protect a position |
+| `OrderDurationType` (new) | `GoodTillCancel`, `DayOrder`, `GoodTillDate` | order duration; created stops are GoodTillCancel |
 
 ## `Quote` (`model/position.py`)
 
@@ -34,7 +35,7 @@ Any open order, as returned by `SaxoClient.get_open_orders()` (all accounts); th
 | `price` | float | `Price`; orders without a price are not returned |
 | `amount` | float | |
 | `status` | `OrderStatus` \| str | `Status`; enum member when known, raw Saxo value otherwise |
-| `duration_type` | str | `Duration.DurationType`, sent back unchanged on PATCH |
+| `duration_type` | `OrderDurationType` \| str | `Duration.DurationType`, sent back unchanged on PATCH; enum member when known |
 | `expiration` | str \| None | `Duration.ExpirationDateTime` |
 | `limit_price` | float \| None | `StopLimitPrice`, only for `StopLimit` |
 
@@ -49,7 +50,8 @@ Any open order, as returned by `SaxoClient.get_open_orders()` (all accounts); th
 | `price` | float | stop trigger price |
 | `limit_price` | float \| None | only for `StopLimit` |
 | `amount` | float | absolute size |
-| `duration_type` | str | copied from the order |
+| `direction` | `Direction` | closing side, sent back on PATCH |
+| `duration_type` | `OrderDurationType` \| str | copied from the order |
 | `expiration` | str \| None | copied from the order |
 
 ## `DerivativePosition`
@@ -110,7 +112,7 @@ Returned only on success; every refusal or broker rejection raises an exception 
   - `eligible` if long and `closing_price > be` (bid), or short and `closing_price < be` (ask);
   - otherwise `not_eligible` with reason `price not beyond break-even (<be>)`.
 - Action (only when `eligible`): one stop → PATCH it to `be`; no stop → OCO with the take-profit if there is one, otherwise a standalone stop. Exactly one stop change per action.
-- Take-profit replacement (inside the per-position lock): cancel TP → if the cancel fails, place nothing and raise `BreakEvenRejected` (400, broker reason); place OCO (TP + stop) → if it fails, re-place the original TP and raise `BreakEvenRejected`; if the re-place also fails, raise `BreakEvenRejected("take-profit lost (<price>): <reason>")` (400) and log at error level. On success the new take-profit order id is logged (FR-015).
+- Take-profit replacement (inside the per-position lock): cancel TP → if the cancel fails, place nothing and raise `BreakEvenRejected` (400, broker reason); place OCO (TP + stop) → if it fails, re-read the orders: a working limit at the TP price and size → raise `BreakEvenRejected("OCO may have been placed, check orders: …")` without re-placing; orders unreadable → `BreakEvenRejected("take-profit state unknown (<price>), check orders: …")`; otherwise re-place the original TP and raise `BreakEvenRejected`; if the re-place also fails, raise `BreakEvenRejected("take-profit lost (<price>): <reason>")` (400) and log at error level. On success the new take-profit order id is logged (FR-015).
 
 ## State transitions (per position, per action)
 

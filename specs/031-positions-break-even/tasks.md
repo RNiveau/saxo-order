@@ -90,7 +90,9 @@
 
 > Implementation notes (US2/US3):
 > - The client adds `set_limit_order` (used to re-place the original take-profit when the OCO fails) next to `set_stop_order`; both share one order builder with `set_oco_stop_and_limit`. `modify_order_price` sends `ManualOrder: true`, required by Saxo on every order change.
-> - The per-position lock registry is module-level because the service is built per request. The lock check and acquisition happen without an `await` in between, so a second click is refused immediately with 409.
+> - The per-position lock registry is module-level because the service is built per request. The lock check and acquisition happen without an `await` in between, so a second click is refused immediately with 409. The lock is per process: the API must run as a single uvicorn worker for it to hold (the current deployment); the frontend also ignores a second click while a call is in flight.
+> - After an OCO failure the orders are re-read before re-placing the take-profit, so an ambiguous failure (timeout, 5xx) never leaves two take-profits.
+> - The PATCH sends every field of the order (`Uic`, `BuySell`, `Amount` included), as Saxo requires; `ProtectiveStop` carries the order's `direction` for that.
 > - Every call logs the refusal or failure at warning level, the change at info level, and a lost take-profit at error level.
 > - The pending set and row messages live in `PositionsBadge`; `Navigation` exposes its `loadPositions` (stale-response guard kept) as `onRefresh`, called after every BE call. The dropdown receives focus when it opens (dialog semantics).
 > - An eligible `BE` button that would create a standalone stop is amber, with the FR-007c warning in its tooltip.

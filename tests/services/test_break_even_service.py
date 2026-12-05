@@ -3,6 +3,7 @@ import logging
 from typing import List, Optional
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 
 from client.saxo_client import SaxoClient
@@ -64,6 +65,7 @@ def _stop(price: float, amount: float = 2) -> ProtectiveStop:
         order_type=OpenOrderType.STOP_IF_TRADED,
         price=price,
         amount=amount,
+        direction=Direction.SELL,
         duration_type="GoodTillCancel",
     )
 
@@ -497,7 +499,9 @@ class TestApplyBreakEven:
     async def test_oco_failure_re_places_the_take_profit(
         self, be_client, configuration
     ):
-        be_client.get_open_orders = AsyncMock(return_value=[_take_profit()])
+        be_client.get_open_orders = AsyncMock(
+            side_effect=[[_take_profit()], []]
+        )
         be_client.set_oco_stop_and_limit = AsyncMock(
             side_effect=SaxoException("too close to market")
         )
@@ -520,7 +524,9 @@ class TestApplyBreakEven:
     async def test_take_profit_lost_is_reported(
         self, be_client, configuration, caplog
     ):
-        be_client.get_open_orders = AsyncMock(return_value=[_take_profit()])
+        be_client.get_open_orders = AsyncMock(
+            side_effect=[[_take_profit()], []]
+        )
         be_client.set_oco_stop_and_limit = AsyncMock(
             side_effect=SaxoException("too close to market")
         )
@@ -541,6 +547,47 @@ class TestApplyBreakEven:
             r.levelno == logging.ERROR and "24400" in r.getMessage()
             for r in caplog.records
         )
+
+    async def test_ambiguous_oco_failure_does_not_duplicate_the_tp(
+        self, be_client, configuration, caplog
+    ):
+        oco_limit = _order("9003", OpenOrderType.LIMIT, price=24400.0)
+        be_client.get_open_orders = AsyncMock(
+            side_effect=[[_take_profit()], [oco_limit]]
+        )
+        be_client.set_oco_stop_and_limit = AsyncMock(
+            side_effect=httpx.ReadTimeout("timeout")
+        )
+
+        with caplog.at_level(logging.ERROR):
+            with pytest.raises(
+                BreakEvenRejected, match="OCO may have been placed"
+            ):
+                await BreakEvenService(
+                    be_client, configuration
+                ).apply_break_even(LONG_ID)
+
+        be_client.set_limit_order.assert_not_awaited()
+        assert any(r.levelno == logging.ERROR for r in caplog.records)
+
+    async def test_orders_unreadable_after_oco_failure(
+        self, be_client, configuration
+    ):
+        be_client.get_open_orders = AsyncMock(
+            side_effect=[[_take_profit()], SaxoException("rate limited")]
+        )
+        be_client.set_oco_stop_and_limit = AsyncMock(
+            side_effect=httpx.ReadTimeout("timeout")
+        )
+
+        with pytest.raises(
+            BreakEvenRejected, match=r"take-profit state unknown \(24400\)"
+        ):
+            await BreakEvenService(be_client, configuration).apply_break_even(
+                LONG_ID
+            )
+
+        be_client.set_limit_order.assert_not_awaited()
 
     async def test_without_take_profit_places_a_standalone_stop(
         self, be_client, configuration

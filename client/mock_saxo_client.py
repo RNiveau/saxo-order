@@ -3,7 +3,7 @@ Mock Saxo client for local development without authentication.
 """
 
 import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from model import (
     Account,
@@ -11,6 +11,7 @@ from model import (
     Direction,
     OpenOrder,
     OpenOrderType,
+    OrderDurationType,
     OrderStatus,
     ProtectiveStop,
     Quote,
@@ -184,7 +185,7 @@ class MockSaxoClient:
                 price=24090.0,
                 amount=2,
                 status=OrderStatus.WORKING,
-                duration_type="GoodTillCancel",
+                duration_type=OrderDurationType.GOOD_TILL_CANCEL,
             ),
             OpenOrder(
                 order_id="5002",
@@ -196,7 +197,7 @@ class MockSaxoClient:
                 price=21018.0,
                 amount=1,
                 status=OrderStatus.WORKING,
-                duration_type="GoodTillCancel",
+                duration_type=OrderDurationType.GOOD_TILL_CANCEL,
             ),
         ]
 
@@ -214,7 +215,7 @@ class MockSaxoClient:
             price=price,
             amount=amount,
             status=OrderStatus.WORKING,
-            duration_type="GoodTillCancel",
+            duration_type=OrderDurationType.GOOD_TILL_CANCEL,
         )
 
     async def get_asset_detail(
@@ -256,7 +257,7 @@ class MockSaxoClient:
         direction: Direction,
         amount: float,
         price: float,
-        duration_type: str,
+        duration_type: Union[OrderDurationType, str],
         expiration: Optional[str] = None,
     ) -> str:
         return "MOCK-LIMIT"
@@ -270,7 +271,7 @@ class MockSaxoClient:
         amount: float,
         stop_price: float,
         limit_price: float,
-        limit_duration_type: str,
+        limit_duration_type: Union[OrderDurationType, str],
         limit_expiration: Optional[str] = None,
     ) -> Tuple[str, str]:
         return "MOCK-LIMIT", "MOCK-STOP"

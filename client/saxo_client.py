@@ -18,6 +18,7 @@ from model import (
     OpenOrder,
     OpenOrderType,
     Order,
+    OrderDurationType,
     OrderStatus,
     OrderType,
     ProtectiveStop,
@@ -305,7 +306,9 @@ class SaxoClient:
             price=order["Price"],
             amount=order["Amount"],
             status=self._to_order_status(order.get("Status", "")),
-            duration_type=duration.get("DurationType", ""),
+            duration_type=self._to_duration_type(
+                duration.get("DurationType", "")
+            ),
             expiration=duration.get("ExpirationDateTime"),
             limit_price=order.get("StopLimitPrice"),
         )
@@ -415,6 +418,13 @@ class SaxoClient:
     def _to_order_status(value: str) -> Union[OrderStatus, str]:
         try:
             return OrderStatus.get_value(value)
+        except ValueError:
+            return value
+
+    @staticmethod
+    def _to_duration_type(value: str) -> Union[OrderDurationType, str]:
+        try:
+            return OrderDurationType.get_value(value)
         except ValueError:
             return value
 
@@ -615,7 +625,8 @@ class SaxoClient:
 
     @staticmethod
     def _order_duration(
-        duration_type: str, expiration: Optional[str] = None
+        duration_type: Union[OrderDurationType, str],
+        expiration: Optional[str] = None,
     ) -> Dict[str, Any]:
         duration: Dict[str, Any] = {"DurationType": duration_type}
         if expiration is not None:
@@ -633,7 +644,10 @@ class SaxoClient:
         data: Dict[str, Any] = {
             "AccountKey": account.key,
             "OrderId": stop.order_id,
+            "Uic": position.uic,
             "AssetType": position.asset_type,
+            "BuySell": stop.direction,
+            "Amount": stop.amount,
             "OrderType": stop.order_type,
             "OrderPrice": new_price,
             "OrderDuration": self._order_duration(
@@ -658,7 +672,9 @@ class SaxoClient:
         amount: float,
         order_type: OpenOrderType,
         price: float,
-        duration_type: str = "GoodTillCancel",
+        duration_type: Union[
+            OrderDurationType, str
+        ] = OrderDurationType.GOOD_TILL_CANCEL,
         expiration: Optional[str] = None,
     ) -> Dict[str, Any]:
         return {
@@ -710,7 +726,7 @@ class SaxoClient:
         direction: Direction,
         amount: float,
         price: float,
-        duration_type: str,
+        duration_type: Union[OrderDurationType, str],
         expiration: Optional[str] = None,
     ) -> str:
         response = await self._place(
@@ -737,7 +753,7 @@ class SaxoClient:
         amount: float,
         stop_price: float,
         limit_price: float,
-        limit_duration_type: str,
+        limit_duration_type: Union[OrderDurationType, str],
         limit_expiration: Optional[str] = None,
     ) -> Tuple[str, str]:
         data = {

@@ -797,6 +797,7 @@ class TestBreakEvenOrders:
             order_type=OpenOrderType.STOP_LIMIT,
             price=24090.0,
             amount=2,
+            direction=Direction.SELL,
             duration_type="GoodTillDate",
             expiration="2026-12-31T00:00:00Z",
             limit_price=24080.0,
@@ -815,7 +816,10 @@ class TestBreakEvenOrders:
         assert json.loads(request.content) == {
             "AccountKey": "cfd-key",
             "OrderId": "5001",
+            "Uic": 211,
             "AssetType": "CfdOnIndex",
+            "BuySell": "Sell",
+            "Amount": 2,
             "OrderType": "StopLimit",
             "OrderPrice": 24152.0,
             "StopLimitPrice": 24142.0,

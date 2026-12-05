@@ -6,6 +6,7 @@ from model.enum import (
     Direction,
     Exchange,
     OpenOrderType,
+    OrderDurationType,
     OrderStatus,
 )
 
@@ -28,7 +29,7 @@ class OpenOrder:
     price: float
     amount: float
     status: Union[OrderStatus, str]
-    duration_type: str
+    duration_type: Union[OrderDurationType, str]
     expiration: Optional[str] = None
     limit_price: Optional[float] = None
 
@@ -39,7 +40,8 @@ class ProtectiveStop:
     order_type: OpenOrderType
     price: float
     amount: float
-    duration_type: str
+    direction: Direction
+    duration_type: Union[OrderDurationType, str]
     expiration: Optional[str] = None
     limit_price: Optional[float] = None
 
