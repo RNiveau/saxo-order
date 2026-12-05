@@ -99,9 +99,12 @@ Create a new position row in the Google Sheets journal.
   "objective": 160.00,
   "strategy": "BREAKOUT",
   "signal": "BULLISH_ENGULFING",
-  "comment": "Daily breakout after 3w consolidation"
+  "comment": "Daily breakout after 3w consolidation",
+  "long_term": false
 }
 ```
+
+`long_term` (optional, default `false`, US7): when `true`, a formula-only row referencing the new "Liste d’ordre" row is also appended to the "Portefeuille investissement" tab.
 
 **Response 200**
 ```json
