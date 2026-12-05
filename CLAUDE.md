@@ -151,6 +151,8 @@ Examples:
 - existing `alerts` table, unchanged schema — the free-form `data` map gains `weekly_bar_date` and `timeframe`; calibration is a one-off sampled fetch outside the scan, not a table read. No new table, no migration. (029-combo-weekly-timeframe)
 - Python 3.12 (`pyproject.toml` declares `^3.12`) + NEW — `mcp` (official Python SDK). Existing — `services/indicator_service.py`, `services/candles_service.py`, `client/saxo_client.py`, `client/aws_client.py` (`aioboto3`), `pydantic` v2 (030-mcp-asset-analysis)
 - Read-only. Existing DynamoDB tables (`alerts`, `alert_digests`, `watchlist`, `workflow_orders`), unchanged schemas. No new table, no migration, no write path. (030-mcp-asset-analysis)
+- Python 3.12 (backend), TypeScript 5+ / React 19+ (frontend) + existing only — FastAPI + Pydantic v2, `httpx` Saxo client, React Router DOM v7+, Axios, Vite. **No new dependency.** (031-positions-break-even)
+- N/A — positions and orders are read live from Saxo; nothing persisted. (031-positions-break-even)
 
 ## Recent Changes
 - 004-watchlist-menu: Added Python 3.11 (backend), TypeScript 5+ / React 19+ (frontend) + FastAPI (backend), Vite + React Router DOM v7+ (frontend)
