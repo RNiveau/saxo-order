@@ -49,7 +49,7 @@ Returns the open net positions of the configured derivatives account.
 
 `net_position_id` is Saxo's opaque `NetPositionId`, URL-encoded by the frontend.
 
-No body. Re-reads the position, quote and stops, then moves/creates stops.
+No body. Re-reads the position, quote and stops, then moves or creates the single stop.
 
 **200** — stop moved or created
 ```json
@@ -75,4 +75,4 @@ No body. Re-reads the position, quote and stops, then moves/creates stops.
 | 400 | take-profit replacement failed and the original take-profit could not be re-placed | `take-profit lost (<price>): <broker reason>` — logged at error level |
 | 503 | account not configured | as above |
 
-Every call to this endpoint logs instrument, account, previous stop(s), new stop and outcome (FR-015).
+Every call to this endpoint logs instrument, account, previous stop, new stop, outcome and, in the OCO path, the new take-profit order id (FR-015).

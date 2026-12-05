@@ -209,7 +209,7 @@ class MockSaxoClient:
             uic=0,
             asset_type="Stock",
             direction=Direction.BUY,
-            open_order_type="Limit",
+            open_order_type=OpenOrderType.LIMIT,
             price=price,
             amount=amount,
             status=OrderStatus.WORKING,

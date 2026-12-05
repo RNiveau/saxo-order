@@ -110,7 +110,7 @@ Returned only on success; every refusal or broker rejection raises an exception 
   - `eligible` if long and `quote.bid > be`, or short and `quote.ask < be`;
   - otherwise `not_eligible` with reason `price not beyond break-even (<be>)`.
 - Action (only when `eligible`): one stop → PATCH it to `be`; no stop → OCO with the take-profit if there is one, otherwise a standalone stop. Exactly one stop change per action.
-- Take-profit replacement (inside the per-position lock): cancel TP → if the cancel fails, stop, place nothing, re-read and return `rejected`; place OCO (TP + stop) → if it fails, re-place the original TP; if that also fails, return `rejected` with a message stating the take-profit was lost (price included) and log at error level.
+- Take-profit replacement (inside the per-position lock): cancel TP → if the cancel fails, place nothing and raise `BreakEvenRejected` (400, broker reason); place OCO (TP + stop) → if it fails, re-place the original TP and raise `BreakEvenRejected`; if the re-place also fails, raise `BreakEvenRejected("take-profit lost (<price>): <reason>")` (400) and log at error level. On success the new take-profit order id is logged (FR-015).
 
 ## State transitions (per position, per action)
 
