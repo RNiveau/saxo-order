@@ -4,12 +4,21 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.dependencies import get_break_even_service
 from api.models.positions import (
+    BreakEvenResultResponse,
     DerivativePositionResponse,
     DerivativePositionsResponse,
+    StopChangeResponse,
 )
 from model import PositionRow
 from services.break_even_service import BreakEvenService
-from utils.exception import DerivativesAccountNotConfigured, SaxoException
+from utils.exception import (
+    BreakEvenInProgress,
+    BreakEvenNotAllowed,
+    BreakEvenRejected,
+    DerivativesAccountNotConfigured,
+    PositionNotFound,
+    SaxoException,
+)
 from utils.logger import Logger
 
 router = APIRouter(prefix="/api/positions", tags=["positions"])
@@ -62,4 +71,38 @@ async def get_derivative_positions(
         total_pnl=sum(row.position.pnl_account_currency for row in rows),
         positions=[_to_response(row) for row in rows],
         updated_at=datetime.now(timezone.utc),
+    )
+
+
+@router.post(
+    "/derivatives/{net_position_id}/break-even",
+    response_model=BreakEvenResultResponse,
+)
+async def move_to_break_even(
+    net_position_id: str,
+    service: BreakEvenService = Depends(get_break_even_service),
+):
+    try:
+        result = await service.apply_break_even(net_position_id)
+    except DerivativesAccountNotConfigured as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    except PositionNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except (BreakEvenNotAllowed, BreakEvenInProgress) as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except (BreakEvenRejected, SaxoException) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.exception(f"Unexpected error moving {net_position_id}: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+    return BreakEvenResultResponse(
+        net_position_id=result.net_position_id,
+        break_even_price=result.break_even_price,
+        stop=StopChangeResponse(
+            order_id=result.stop.order_id,
+            previous_price=result.stop.previous_price,
+            new_price=result.stop.new_price,
+        ),
+        standalone_stop_created=result.standalone_stop_created,
     )

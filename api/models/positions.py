@@ -35,3 +35,16 @@ class DerivativePositionsResponse(BaseModel):
     total_pnl: float
     positions: List[DerivativePositionResponse]
     updated_at: datetime
+
+
+class StopChangeResponse(BaseModel):
+    order_id: str
+    previous_price: Optional[float] = None
+    new_price: float
+
+
+class BreakEvenResultResponse(BaseModel):
+    net_position_id: str
+    break_even_price: float
+    stop: StopChangeResponse
+    standalone_stop_created: bool

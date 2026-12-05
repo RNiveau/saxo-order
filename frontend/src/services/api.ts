@@ -527,9 +527,28 @@ export interface DerivativePositionsResponse {
   updated_at: string;
 }
 
+export interface StopChange {
+  order_id: string;
+  previous_price: number | null;
+  new_price: number;
+}
+
+export interface BreakEvenResult {
+  net_position_id: string;
+  break_even_price: number;
+  stop: StopChange;
+  standalone_stop_created: boolean;
+}
+
 export const positionsService = {
   getDerivativePositions: async (): Promise<DerivativePositionsResponse> => {
     const response = await api.get<DerivativePositionsResponse>('/api/positions/derivatives');
+    return response.data;
+  },
+  moveToBreakEven: async (netPositionId: string): Promise<BreakEvenResult> => {
+    const response = await api.post<BreakEvenResult>(
+      `/api/positions/derivatives/${encodeURIComponent(netPositionId)}/break-even`,
+    );
     return response.data;
   },
 };

@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import httpx
 from cachetools import LRUCache, TTLCache
@@ -20,6 +20,7 @@ from model import (
     Order,
     OrderStatus,
     OrderType,
+    ProtectiveStop,
     Quote,
     ReportOrder,
     TradeLevel,
@@ -611,6 +612,181 @@ class SaxoClient:
         )
         self._check_order_response(response, data)
         return response.json()
+
+    @staticmethod
+    def _order_duration(
+        duration_type: str, expiration: Optional[str] = None
+    ) -> Dict[str, Any]:
+        duration: Dict[str, Any] = {"DurationType": duration_type}
+        if expiration is not None:
+            duration["ExpirationDateTime"] = expiration
+        return duration
+
+    async def modify_order_price(
+        self,
+        account: Account,
+        position: DerivativePosition,
+        stop: ProtectiveStop,
+        new_price: float,
+        new_limit_price: Optional[float] = None,
+    ) -> Dict:
+        data: Dict[str, Any] = {
+            "AccountKey": account.key,
+            "OrderId": stop.order_id,
+            "AssetType": position.asset_type,
+            "OrderType": stop.order_type,
+            "OrderPrice": new_price,
+            "OrderDuration": self._order_duration(
+                stop.duration_type, stop.expiration
+            ),
+            "ManualOrder": True,
+        }
+        if new_limit_price is not None:
+            data["StopLimitPrice"] = new_limit_price
+        response = await self._request(
+            "PATCH", f"{self.configuration.saxo_url}trade/v2/orders", json=data
+        )
+        self._check_order_response(response, data)
+        return response.json()
+
+    def _single_order(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        order_type: OpenOrderType,
+        price: float,
+        duration_type: str = "GoodTillCancel",
+        expiration: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        return {
+            "AccountKey": account.key,
+            "Amount": amount,
+            "AssetType": asset_type,
+            "BuySell": direction,
+            "OrderDuration": self._order_duration(duration_type, expiration),
+            "ManualOrder": True,
+            "OrderPrice": price,
+            "OrderType": order_type,
+            "Uic": uic,
+        }
+
+    async def _place(self, data: Dict[str, Any]) -> Dict:
+        response = await self._request(
+            "POST", f"{self.configuration.saxo_url}trade/v2/orders", json=data
+        )
+        self._check_order_response(response, data)
+        return response.json()
+
+    async def set_stop_order(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        price: float,
+    ) -> str:
+        response = await self._place(
+            self._single_order(
+                account,
+                uic,
+                asset_type,
+                direction,
+                amount,
+                OpenOrderType.STOP_IF_TRADED,
+                price,
+            )
+        )
+        return str(response["OrderId"])
+
+    async def set_limit_order(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        price: float,
+        duration_type: str,
+        expiration: Optional[str] = None,
+    ) -> str:
+        response = await self._place(
+            self._single_order(
+                account,
+                uic,
+                asset_type,
+                direction,
+                amount,
+                OpenOrderType.LIMIT,
+                price,
+                duration_type,
+                expiration,
+            )
+        )
+        return str(response["OrderId"])
+
+    async def set_oco_stop_and_limit(
+        self,
+        account: Account,
+        uic: int,
+        asset_type: str,
+        direction: Direction,
+        amount: float,
+        stop_price: float,
+        limit_price: float,
+        limit_duration_type: str,
+        limit_expiration: Optional[str] = None,
+    ) -> Tuple[str, str]:
+        data = {
+            "Orders": [
+                self._single_order(
+                    account,
+                    uic,
+                    asset_type,
+                    direction,
+                    amount,
+                    OpenOrderType.LIMIT,
+                    limit_price,
+                    limit_duration_type,
+                    limit_expiration,
+                ),
+                self._single_order(
+                    account,
+                    uic,
+                    asset_type,
+                    direction,
+                    amount,
+                    OpenOrderType.STOP_IF_TRADED,
+                    stop_price,
+                ),
+            ]
+        }
+        orders = (await self._place(data))["Orders"]
+        return str(orders[0]["OrderId"]), str(orders[1]["OrderId"])
+
+    async def cancel_orders(
+        self, account: Account, order_ids: List[str]
+    ) -> Dict[str, Optional[str]]:
+        response = await self._request(
+            "DELETE",
+            f"{self.configuration.saxo_url}trade/v2/orders/"
+            f"{','.join(order_ids)}",
+            params={"AccountKey": account.key},
+        )
+        self._check_order_response(response, {"OrderIds": order_ids})
+        results: Dict[str, Optional[str]] = {
+            order_id: None for order_id in order_ids
+        }
+        for order in response.json().get("Orders", []):
+            error = order.get("ErrorInfo")
+            if error:
+                results[str(order["OrderId"])] = error.get(
+                    "Message", error.get("ErrorCode", "cancel failed")
+                )
+        return results
 
     async def get_asset_detail(
         self, saxo_uic: str | int, asset_type: str

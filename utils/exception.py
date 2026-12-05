@@ -16,3 +16,19 @@ class OuinexException(Exception):
 
 class DerivativesAccountNotConfigured(Exception):
     pass
+
+
+class PositionNotFound(Exception):
+    pass
+
+
+class BreakEvenNotAllowed(Exception):
+    pass
+
+
+class BreakEvenInProgress(Exception):
+    pass
+
+
+class BreakEvenRejected(Exception):
+    pass

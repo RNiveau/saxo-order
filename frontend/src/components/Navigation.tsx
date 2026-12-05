@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
@@ -60,30 +60,32 @@ export function Navigation() {
     };
   }, []);
 
-  useEffect(() => {
-    let latestRequest = 0;
-    const loadPositions = async () => {
-      const request = ++latestRequest;
-      try {
-        const data = await positionsService.getDerivativePositions();
-        if (request !== latestRequest) {
-          return;
-        }
-        setPositions(data);
-        setPositionsError(null);
-      } catch (err) {
-        if (request !== latestRequest) {
-          return;
-        }
-        setPositions(null);
-        setPositionsError(
-          axios.isAxiosError(err) && err.response?.data?.detail
-            ? String(err.response.data.detail)
-            : 'Failed to load positions',
-        );
-      }
-    };
+  const latestPositionsRequest = useRef(0);
 
+  const loadPositions = useCallback(async () => {
+    const request = ++latestPositionsRequest.current;
+    try {
+      const data = await positionsService.getDerivativePositions();
+      if (request !== latestPositionsRequest.current) {
+        return;
+      }
+      setPositions(data);
+      setPositionsError(null);
+    } catch (err) {
+      if (request !== latestPositionsRequest.current) {
+        return;
+      }
+      setPositions(null);
+      setPositionsError(
+        axios.isAxiosError(err) && err.response?.data?.detail
+          ? String(err.response.data.detail)
+          : 'Failed to load positions',
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    const requests = latestPositionsRequest;
     loadPositions();
     const intervalId = setInterval(() => {
       if (!document.hidden) {
@@ -98,11 +100,11 @@ export function Navigation() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
-      latestRequest += 1;
+      requests.current += 1;
       clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, []);
+  }, [loadPositions]);
 
   const loadIndexes = async () => {
     try {
@@ -137,7 +139,7 @@ export function Navigation() {
             ))}
           </div>
         )}
-        <PositionsBadge data={positions} error={positionsError} />
+        <PositionsBadge data={positions} error={positionsError} onRefresh={loadPositions} />
         <form className="nav-search" onSubmit={handleSearchSubmit}>
           <input
             type="text"

@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import type { DerivativePositionsResponse } from '../services/api';
-import { PositionsPanel } from './PositionsPanel';
+import axios from 'axios';
+import { useNavigate } from 'react-router-dom';
+import {
+  positionsService,
+  type DerivativePosition,
+  type DerivativePositionsResponse,
+} from '../services/api';
+import { PositionsPanel, STANDALONE_STOP_WARNING, type RowMessage } from './PositionsPanel';
 import './PositionsBadge.css';
 
 interface PositionsBadgeProps {
   data: DerivativePositionsResponse | null;
   error: string | null;
+  onRefresh: () => Promise<void>;
 }
 
 const formatPnl = (value: number, currency: string) =>
@@ -14,8 +21,12 @@ const formatPnl = (value: number, currency: string) =>
     maximumFractionDigits: 0,
   })} ${currency}`;
 
-export function PositionsBadge({ data, error }: PositionsBadgeProps) {
+export function PositionsBadge({ data, error, onRefresh }: PositionsBadgeProps) {
   const [open, setOpen] = useState(false);
+  const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
+  const [rowMessages, setRowMessages] = useState<Record<string, RowMessage>>({});
+  const navigate = useNavigate();
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -41,6 +52,50 @@ export function PositionsBadge({ data, error }: PositionsBadgeProps) {
       document.removeEventListener('keydown', handleKey);
     };
   }, [open]);
+
+  useEffect(() => {
+    if (open) {
+      dropdownRef.current?.focus();
+    }
+  }, [open]);
+
+  const setRowMessage = (id: string, message: RowMessage) =>
+    setRowMessages((messages) => ({ ...messages, [id]: message }));
+
+  const handleBreakEven = async (position: DerivativePosition) => {
+    const id = position.net_position_id;
+    setPendingIds((ids) => new Set(ids).add(id));
+    try {
+      const result = await positionsService.moveToBreakEven(id);
+      const text = `Stop moved to ${result.break_even_price}`;
+      setRowMessage(id, {
+        tone: 'success',
+        text: result.standalone_stop_created ? `${text}. ${STANDALONE_STOP_WARNING}` : text,
+      });
+    } catch (err) {
+      setRowMessage(id, {
+        tone: 'error',
+        text:
+          axios.isAxiosError(err) && err.response?.data?.detail
+            ? String(err.response.data.detail)
+            : 'Break-even failed',
+      });
+    } finally {
+      setPendingIds((ids) => {
+        const next = new Set(ids);
+        next.delete(id);
+        return next;
+      });
+      await onRefresh();
+    }
+  };
+
+  const handleSelectAsset = (position: DerivativePosition) => {
+    setOpen(false);
+    navigate(`/asset/${encodeURIComponent(position.symbol)}?exchange=${position.exchange}`, {
+      state: { description: position.description },
+    });
+  };
 
   if (error) {
     return (
@@ -87,11 +142,22 @@ export function PositionsBadge({ data, error }: PositionsBadgeProps) {
         <span className="positions-pill-caret">▾</span>
       </button>
       {open && (
-        <div className="positions-dropdown" id="positions-dropdown" role="dialog" aria-label="Derivatives positions">
+        <div
+          className="positions-dropdown"
+          id="positions-dropdown"
+          role="dialog"
+          aria-label="Derivatives positions"
+          tabIndex={-1}
+          ref={dropdownRef}
+        >
           <PositionsPanel
             positions={data.positions}
             currency={data.currency}
             updatedAt={data.updated_at}
+            pendingIds={pendingIds}
+            rowMessages={rowMessages}
+            onBreakEven={handleBreakEven}
+            onSelectAsset={handleSelectAsset}
           />
         </div>
       )}

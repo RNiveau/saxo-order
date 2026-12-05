@@ -4,18 +4,32 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from api.dependencies import get_configuration, get_saxo_client
+from api.dependencies import (
+    get_break_even_service,
+    get_configuration,
+    get_saxo_client,
+)
 from api.main import app
 from client.saxo_client import SaxoClient
 from model import (
     Account,
+    BreakEvenResult,
     DerivativePosition,
     Direction,
     OpenOrder,
     OpenOrderType,
     OrderStatus,
+    Quote,
+    StopChange,
 )
-from utils.exception import SaxoException
+from utils.exception import (
+    BreakEvenInProgress,
+    BreakEvenNotAllowed,
+    BreakEvenRejected,
+    DerivativesAccountNotConfigured,
+    PositionNotFound,
+    SaxoException,
+)
 
 client = TestClient(app)
 
@@ -186,3 +200,85 @@ class TestGetDerivativePositions:
 
         assert response.status_code == 400
         assert response.json()["detail"] == "The access_token is expired"
+
+
+BE_URL = "/api/positions/derivatives/211_CfdOnIndex/break-even"
+
+
+class TestMoveToBreakEven:
+    def test_moves_the_stop(self, saxo):
+        saxo.get_quote = AsyncMock(
+            return_value=Quote(bid=24237.0, ask=24238.0, market_state="Open")
+        )
+        saxo.modify_order_price = AsyncMock(return_value={})
+
+        response = client.post(BE_URL)
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "net_position_id": "211_CfdOnIndex",
+            "break_even_price": 24152.0,
+            "stop": {
+                "order_id": "5001",
+                "previous_price": 24090.0,
+                "new_price": 24152.0,
+            },
+            "standalone_stop_created": False,
+        }
+
+    def test_created_standalone_stop(self):
+        service = MagicMock()
+        service.apply_break_even = AsyncMock(
+            return_value=BreakEvenResult(
+                net_position_id="211_CfdOnIndex",
+                break_even_price=24152.0,
+                stop=StopChange("9001", None, 24152.0),
+                standalone_stop_created=True,
+            )
+        )
+        app.dependency_overrides[get_break_even_service] = lambda: service
+
+        response = client.post(BE_URL)
+
+        assert response.status_code == 200
+        assert response.json()["stop"]["previous_price"] is None
+        assert response.json()["standalone_stop_created"] is True
+
+    @pytest.mark.parametrize(
+        "error, status",
+        [
+            (PositionNotFound("position no longer open"), 404),
+            (BreakEvenNotAllowed("already at break-even"), 409),
+            (BreakEvenNotAllowed("price not beyond break-even (24152)"), 409),
+            (BreakEvenNotAllowed("several stops: manage manually"), 409),
+            (
+                BreakEvenNotAllowed(
+                    "stop size (1) differs from position size (2)"
+                ),
+                409,
+            ),
+            (BreakEvenInProgress("break-even already in progress"), 409),
+            (BreakEvenRejected("Price too close to market"), 400),
+            (
+                BreakEvenRejected(
+                    "take-profit lost (24400): too close to market"
+                ),
+                400,
+            ),
+            (
+                DerivativesAccountNotConfigured(
+                    "Derivatives account not configured"
+                ),
+                503,
+            ),
+        ],
+    )
+    def test_error_mapping(self, error, status):
+        service = MagicMock()
+        service.apply_break_even = AsyncMock(side_effect=error)
+        app.dependency_overrides[get_break_even_service] = lambda: service
+
+        response = client.post(BE_URL)
+
+        assert response.status_code == status
+        assert response.json()["detail"] == str(error)
