@@ -26,6 +26,7 @@ from utils.exception import (
     BreakEvenNotAllowed,
     BreakEvenRejected,
     DerivativesAccountNotConfigured,
+    EmptyResponseException,
     PositionNotFound,
     SaxoException,
 )
@@ -408,33 +409,15 @@ class BreakEvenService:
         take_profit: OpenOrder,
         oco_error: Exception,
     ) -> None:
-        try:
-            orders = await self._account_orders(account)
-        except BROKER_ERRORS as e:
+        if isinstance(oco_error, (httpx.HTTPError, EmptyResponseException)):
             logger.error(
-                f"break-even {position.net_position_id}: OCO failed "
-                f"({oco_error}) and orders could not be re-read ({e}): "
-                f"take-profit {take_profit.order_id} at {take_profit.price} "
-                "state unknown"
+                f"break-even {position.net_position_id}: OCO outcome unknown "
+                f"({oco_error!r}), take-profit {take_profit.order_id} at "
+                f"{take_profit.price} not re-placed"
             )
             raise BreakEvenRejected(
                 f"take-profit state unknown ({take_profit.price:g}), "
                 f"check orders: {oco_error}"
-            )
-        if any(
-            _is_closing_order(position, order)
-            and order.open_order_type == OpenOrderType.LIMIT
-            and order.price == take_profit.price
-            and order.amount == take_profit.amount
-            for order in orders
-        ):
-            logger.error(
-                f"break-even {position.net_position_id}: OCO reported an "
-                f"error ({oco_error}) but a take-profit at "
-                f"{take_profit.price} is working: not re-placed"
-            )
-            raise BreakEvenRejected(
-                f"OCO may have been placed, check orders: {oco_error}"
             )
         await self._replace_original_take_profit(
             account, position, take_profit, oco_error
