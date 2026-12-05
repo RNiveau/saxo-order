@@ -16,18 +16,18 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Add `derivatives_account_id` (string, Saxo AccountId) and `break_even_offset_points: 2` to `config.yml` and `prod_config.yml`; add properties `derivatives_account_id -> Optional[str]` (None when absent) and `break_even_offset_points -> float` (default `2.0`) to `utils/configuration.py`, following the existing `triage_slope_threshold` property pattern
-- [ ] T002 Verify Saxo payload shapes on SIM and record the confirmed field names at the bottom of `specs/031-positions-break-even/research.md` (section "SIM verification"): `port/v1/netpositions` with `FieldGroups=NetPositionBase,NetPositionView,DisplayAndFormat` (`NetPositionId`, `AverageOpenPrice`, `CurrentPrice`, `ProfitLossOnTradeInBaseCurrency`, `Amount`, `DisplayAndFormat.Symbol/Description/Decimals`), `port/v1/orders` (`OpenOrderType` vs `OrderType`, `Price`, `StopLimitPrice`, `RelatedPositionId`), `ref/v1/instruments/details` (`TickSize` / `TickSizeScheme` for `CfdOnIndex`), the `PATCH trade/v2/orders` body and the related-order `POST trade/v2/orders` body with `PositionId`. Save one anonymised sample of each response as JSON in `tests/services/files/saxo_netpositions.json`, `saxo_open_orders_cfd.json`, `saxo_positions_cfd.json`
+- [x] T001 Add `derivatives_account_id` (string, Saxo AccountId) and `break_even_offset_points: 2` to `config.yml` and `prod_config.yml`; add properties `derivatives_account_id -> Optional[str]` (None when absent) and `break_even_offset_points -> float` (default `2.0`) to `utils/configuration.py`, following the existing `triage_slope_threshold` property pattern
+- [x] T002 Verify Saxo payload shapes on SIM and record the confirmed field names at the bottom of `specs/031-positions-break-even/research.md` (section "SIM verification"): `port/v1/netpositions` with `FieldGroups=NetPositionBase,NetPositionView,DisplayAndFormat` (`NetPositionId`, `AverageOpenPrice`, `CurrentPrice`, `ProfitLossOnTradeInBaseCurrency`, `Amount`, `DisplayAndFormat.Symbol/Description/Decimals`), `port/v1/orders` (`OpenOrderType` vs `OrderType`, `Price`, `StopLimitPrice`, `RelatedPositionId`), `ref/v1/instruments/details` (`TickSize` / `TickSizeScheme` for `CfdOnIndex`), the `PATCH trade/v2/orders` body and the related-order `POST trade/v2/orders` body with `PositionId`. Save one anonymised sample of each response as JSON in `tests/services/files/saxo_netpositions.json`, `saxo_open_orders_cfd.json`, `saxo_positions_cfd.json`
 
 ---
 
 ## Phase 2: Foundational (blocking all stories)
 
-- [ ] T003 [P] Add enums `BreakEvenStatus` (`PROTECTED="protected"`, `ELIGIBLE="eligible"`, `NOT_ELIGIBLE="not_eligible"`), `BreakEvenOutcome` (`SUCCESS="success"`, `PARTIAL="partial"`, `REJECTED="rejected"`) and `OpenOrderType` (`STOP="Stop"`, `STOP_IF_TRADED="StopIfTraded"`, `STOP_LIMIT="StopLimit"`) to `model/enum.py` using `EnumWithGetValue`, and export them from `model/__init__.py`
-- [ ] T004 [P] Create `model/position.py` with dataclasses `Quote`, `ProtectiveStop`, `DerivativePosition`, `StopChange`, `BreakEvenResult` exactly as described in `specs/031-positions-break-even/data-model.md`; export from `model/__init__.py`
-- [ ] T005 Add to `client/saxo_client.py` (returning models from `model/position.py`, never raw JSON): `get_net_positions(account: Account) -> List[DerivativePosition]` (stops left empty), `get_open_orders_for_account(account: Account) -> List[Dict]` filtered server-side with `ClientKey`/`AccountKey`, and `get_quote(uic: int, asset_type: str) -> Quote` from `trade/v1/infoprices` (bid, ask, market state; must NOT return 1.0 when closed, unlike `get_price`). Direction derived from the sign of `Amount`; `exchange="saxo"`
-- [ ] T006 [P] Add the same three methods to `client/mock_saxo_client.py` with fixtures: account `MOCK-CFD` holding one long `GER40.I` (entry 24150, current 24238, stop 24090 → eligible) and one short `US100.I` (entry 21020, stop 21018 → protected)
-- [ ] T007 [P] Tests for T005 in `tests/client/test_saxo_client.py`: parsing of `tests/services/files/saxo_netpositions.json` into `DerivativePosition` (long and short), query params include `AccountKey`/`ClientKey` and the field groups, `get_quote` returns bid/ask when `MarketState` is `Closed`
+- [x] T003 [P] Add enums `BreakEvenStatus` (`PROTECTED="protected"`, `ELIGIBLE="eligible"`, `NOT_ELIGIBLE="not_eligible"`), `BreakEvenOutcome` (`SUCCESS="success"`, `PARTIAL="partial"`, `REJECTED="rejected"`) and `OpenOrderType` (`STOP="Stop"`, `STOP_IF_TRADED="StopIfTraded"`, `STOP_LIMIT="StopLimit"`) to `model/enum.py` using `EnumWithGetValue`, and export them from `model/__init__.py`
+- [x] T004 [P] Create `model/position.py` with dataclasses `Quote`, `ProtectiveStop`, `DerivativePosition`, `StopChange`, `BreakEvenResult` exactly as described in `specs/031-positions-break-even/data-model.md`; export from `model/__init__.py`
+- [x] T005 Add to `client/saxo_client.py` (returning models from `model/position.py`, never raw JSON): `get_net_positions(account: Account) -> List[DerivativePosition]` (stops left empty), `get_open_orders_for_account(account: Account) -> List[Dict]` filtered server-side with `ClientKey`/`AccountKey`, and `get_quote(uic: int, asset_type: str) -> Quote` from `trade/v1/infoprices` (bid, ask, market state; must NOT return 1.0 when closed, unlike `get_price`). Direction derived from the sign of `Amount`; `exchange="saxo"`
+- [x] T006 [P] Add the same three methods to `client/mock_saxo_client.py` with fixtures: account `MOCK-CFD` holding one long `GER40.I` (entry 24150, current 24238, stop 24090 → eligible) and one short `US100.I` (entry 21020, stop 21018 → protected)
+- [x] T007 [P] Tests for T005 in `tests/client/test_saxo_client.py`: parsing of `tests/services/files/saxo_netpositions.json` into `DerivativePosition` (long and short), query params include `AccountKey`/`ClientKey` and the field groups, `get_quote` returns bid/ask when `MarketState` is `Closed`
 
 **Checkpoint**: domain models and read-side client methods exist and are tested.
 
@@ -59,6 +59,8 @@
 ---
 
 ## Phase 4: User Story 2 — Move a position's stop to break-even in one click (P1) 🎯 MVP
+
+> ⚠️ Blocked on the owner's decision in research.md "Impact on §4" (related orders are impossible under real-time netting). T020/T021 must be adjusted to the chosen option before implementation.
 
 **Goal**: The `BE` button modifies existing stops (or creates related stops) at the BE price, with re-validation, pending state and per-row outcome.
 

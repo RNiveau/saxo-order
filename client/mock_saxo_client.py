@@ -5,7 +5,14 @@ Mock Saxo client for local development without authentication.
 import datetime
 from typing import Any, Dict, List, Optional
 
-from model import Account
+from model import (
+    Account,
+    DerivativePosition,
+    Direction,
+    OpenOrder,
+    OpenOrderType,
+    Quote,
+)
 
 
 class MockSaxoClient:
@@ -42,11 +49,26 @@ class MockSaxoClient:
                     "Active": True,
                     "Currency": "USD",
                 },
+                {
+                    "AccountKey": "MOCK-CFD",
+                    "AccountId": "CFD-001",
+                    "AccountType": "Normal",
+                    "Active": True,
+                    "Currency": "EUR",
+                },
             ]
         }
 
     async def get_account(self, account_key: str) -> Account:
         """Return mock account with balance."""
+        if account_key == "MOCK-CFD":
+            return Account(
+                key=account_key,
+                name="CFD Account",
+                fund=20000.00,
+                available_fund=15000.00,
+                client_key="MOCK-CLIENT",
+            )
         if account_key == "MOCK-ACC-002":
             return Account(
                 key=account_key,
@@ -151,6 +173,71 @@ class MockSaxoClient:
                 "Status": "Working",
             },
         ]
+
+    async def get_net_positions(
+        self, account: Account
+    ) -> List[DerivativePosition]:
+        if account.key != "MOCK-CFD":
+            return []
+        return [
+            DerivativePosition(
+                net_position_id="211_CfdOnIndex",
+                uic=211,
+                asset_type="CfdOnIndex",
+                symbol="GER40.I",
+                description="Germany 40",
+                direction=Direction.BUY,
+                amount=2,
+                average_open_price=24150.0,
+                current_price=24238.0,
+                pnl_account_currency=176.0,
+                decimals=1,
+            ),
+            DerivativePosition(
+                net_position_id="4912_CfdOnIndex",
+                uic=4912,
+                asset_type="CfdOnIndex",
+                symbol="US100.I",
+                description="US Tech 100",
+                direction=Direction.SELL,
+                amount=1,
+                average_open_price=21020.0,
+                current_price=20905.0,
+                pnl_account_currency=98.9,
+                decimals=1,
+            ),
+        ]
+
+    async def get_open_orders_for_account(
+        self, account: Account
+    ) -> List[OpenOrder]:
+        if account.key != "MOCK-CFD":
+            return []
+        return [
+            OpenOrder(
+                order_id="5001",
+                uic=211,
+                asset_type="CfdOnIndex",
+                direction=Direction.SELL,
+                open_order_type=OpenOrderType.STOP_IF_TRADED,
+                price=24090.0,
+                amount=2,
+            ),
+            OpenOrder(
+                order_id="5002",
+                uic=4912,
+                asset_type="CfdOnIndex",
+                direction=Direction.BUY,
+                open_order_type=OpenOrderType.STOP_IF_TRADED,
+                price=21018.0,
+                amount=1,
+            ),
+        ]
+
+    async def get_quote(self, saxo_uic: int, asset_type: str) -> Quote:
+        prices = {211: (24237.0, 24238.0), 4912: (20904.0, 20905.0)}
+        bid, ask = prices.get(saxo_uic, (100.0, 100.5))
+        return Quote(bid=bid, ask=ask, market_state="Open")
 
     async def get_asset(self, code: str, market: Optional[str] = None) -> Dict:
         """Return mock asset data."""

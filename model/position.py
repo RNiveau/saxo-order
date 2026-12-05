@@ -1,0 +1,72 @@
+from dataclasses import dataclass, field
+from typing import List, Optional
+
+from model.enum import BreakEvenOutcome, Direction, Exchange, OpenOrderType
+
+
+@dataclass
+class Quote:
+    bid: float
+    ask: float
+    market_state: str
+
+
+@dataclass
+class OpenOrder:
+    order_id: str
+    uic: int
+    asset_type: str
+    direction: Direction
+    open_order_type: str
+    price: float
+    amount: float
+    limit_price: Optional[float] = None
+
+
+@dataclass
+class ProtectiveStop:
+    order_id: str
+    order_type: OpenOrderType
+    price: float
+    amount: float
+    limit_price: Optional[float] = None
+
+
+@dataclass
+class DerivativePosition:
+    net_position_id: str
+    uic: int
+    asset_type: str
+    symbol: str
+    description: str
+    direction: Direction
+    amount: float
+    average_open_price: float
+    current_price: float
+    pnl_account_currency: float
+    decimals: int
+    exchange: Exchange = Exchange.SAXO
+    stops: List[ProtectiveStop] = field(default_factory=list)
+
+    @property
+    def pnl_points(self) -> float:
+        delta = self.current_price - self.average_open_price
+        return delta if self.direction == Direction.BUY else -delta
+
+
+@dataclass
+class StopChange:
+    order_id: Optional[str]
+    previous_price: Optional[float]
+    new_price: float
+    ok: bool
+    error: Optional[str] = None
+
+
+@dataclass
+class BreakEvenResult:
+    net_position_id: str
+    outcome: BreakEvenOutcome
+    break_even_price: float
+    updated_stops: List[StopChange] = field(default_factory=list)
+    message: Optional[str] = None

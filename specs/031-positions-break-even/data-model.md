@@ -19,6 +19,21 @@ All entities are in-memory, built from live Saxo data. Nothing is persisted.
 | `ask` | float | |
 | `market_state` | str | as returned by Saxo; informative only |
 
+## `OpenOrder`
+
+Any working order of the account, as returned by the client (`get_open_orders_for_account`); the service selects protective stops from these.
+
+| Field | Type | Notes |
+|---|---|---|
+| `order_id` | str | |
+| `uic` | int | |
+| `asset_type` | str | Saxo asset type, passed through |
+| `direction` | `Direction` | `BuySell` |
+| `open_order_type` | str | `OpenOrderType` value for stops; any other Saxo type (e.g. `Limit`) otherwise |
+| `price` | float | `Price` |
+| `amount` | float | |
+| `limit_price` | float \| None | `StopLimitPrice`, only for `StopLimit` |
+
 ## `ProtectiveStop`
 
 | Field | Type | Notes |
@@ -28,7 +43,6 @@ All entities are in-memory, built from live Saxo data. Nothing is persisted.
 | `price` | float | stop trigger price |
 | `limit_price` | float \| None | only for `StopLimit` |
 | `amount` | float | absolute size |
-| `related_position_id` | str \| None | when attached to a position |
 
 ## `DerivativePosition`
 
@@ -36,7 +50,7 @@ All entities are in-memory, built from live Saxo data. Nothing is persisted.
 |---|---|---|
 | `net_position_id` | str | Saxo NetPositionId — the action key |
 | `uic` | int | |
-| `asset_type` | `AssetType` | `CfdOnIndex`, `CfdOnFutures`, … |
+| `asset_type` | str | Saxo value passed through (`CfdOnIndex`, `CfdOnFutures`, `CfdOnStock`, …) — a str because `AssetType` drives asset search and does not list every CFD type |
 | `symbol` | str | `DisplayAndFormat.Symbol`, used for the asset link |
 | `description` | str | instrument name |
 | `exchange` | str | always `saxo` |
@@ -44,11 +58,12 @@ All entities are in-memory, built from live Saxo data. Nothing is persisted.
 | `amount` | float | absolute size |
 | `average_open_price` | float | |
 | `current_price` | float | |
-| `pnl_points` | float | `(current − entry) × sign` |
-| `pnl_account_currency` | float | `ProfitLossOnTradeInBaseCurrency` |
-| `currency` | str | account currency |
+| `pnl_points` | float | property: `(current − entry) × sign` |
+| `pnl_account_currency` | float | sum of `ProfitLossOnTradeInBaseCurrency` of the underlying positions |
 | `decimals` | int | display precision |
 | `stops` | list[`ProtectiveStop`] | may be empty |
+
+The account currency is carried once at response level (from the account), not per position.
 
 Derived (service, not stored): `break_even_price`, `status: BreakEvenStatus`, `status_reason: str | None`.
 

@@ -136,6 +136,24 @@ class AlertType(EnumWithGetValue):
     MM7_BREAK = "mm7_break"
 
 
+class OpenOrderType(EnumWithGetValue):
+    STOP = "Stop"
+    STOP_IF_TRADED = "StopIfTraded"
+    STOP_LIMIT = "StopLimit"
+
+
+class BreakEvenStatus(EnumWithGetValue):
+    PROTECTED = "protected"
+    ELIGIBLE = "eligible"
+    NOT_ELIGIBLE = "not_eligible"
+
+
+class BreakEvenOutcome(EnumWithGetValue):
+    SUCCESS = "success"
+    PARTIAL = "partial"
+    REJECTED = "rejected"
+
+
 class Exchange(EnumWithGetValue):
     SAXO = "saxo"
     BINANCE = "binance"

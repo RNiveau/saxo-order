@@ -54,3 +54,29 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 ## 10. Concurrency guard
 
 - **Decision**: Frontend disables the row while pending (FR-010). Backend additionally keeps a per-process `asyncio.Lock` keyed by net position id so two tabs cannot double-submit; a second request while locked returns 409.
+
+## SIM verification (T002)
+
+No SIM token was available in the implementation environment, so the shapes below were verified against the official Saxo OpenAPI reference and "learn" pages (developer.saxo), not against live SIM responses. Fixtures in `tests/services/files/saxo_*_cfd.json` are built from those documented shapes. A SIM smoke test remains part of T029.
+
+| Item | Result | Source |
+|---|---|---|
+| `port/v1/netpositions` wrapper | `{"Data": [...]}`; items carry `NetPositionId`, `NetPositionBase` (`Amount`, `AssetType`, `Uic`), `NetPositionView` (`AverageOpenPrice`, `CurrentPrice`, `ProfitLossOnTrade`) | confirmed (reference example) |
+| `NetPositionView.ProfitLossOnTradeInBaseCurrency` | **absent** from the documented example | ⇒ P&L in account currency is summed from `port/v1/positions` `PositionView.ProfitLossOnTradeInBaseCurrency` (confirmed there), grouped by `NetPositionId` |
+| `DisplayAndFormat` on netpositions | accepted as a field group; response shape documented on infoprices (`Symbol`, `Description`, `Decimals`, `Currency`) | partially confirmed — parser falls back to `NetPositionId` / 2 decimals when absent |
+| `port/v1/orders` order type field | `OpenOrderType` (request side uses `OrderType`) | confirmed (reference example) |
+| `port/v1/orders` price | `Price`; duration is `Duration` | confirmed; `StopLimitPrice` not in the example → read as optional |
+| `RelatedPositionId` / `RelatedOpenOrders` | not in documented examples | not used |
+| `trade/v1/infoprices` | `Quote.Bid`, `Quote.Ask`; `MarketState` already read by the existing `get_price` | Bid/Ask presence when closed not documented → `get_quote` raises `SaxoException` when missing |
+| `PATCH trade/v2/orders` | id in body; "all fields relevant for that order must be provided" — send `AccountKey`, `OrderId`, `AssetType`, `OrderType`, `OrderPrice`, `Amount`, `BuySell`, `Uic`, `OrderDuration` (+ `StopLimitPrice` for StopLimit) | confirmed (learn page example) |
+| Placeable order types | include `Stop`, `StopIfTraded`, `StopLimit`, `TrailingStop`, `TrailingStopIfTraded` | confirmed (enum schema) |
+| Tick size | `TickSize`, `TickSizeStopOrder`, `TickSizeScheme {DefaultTickSize, Elements[{HighPrice, TickSize}]}` (scheme relevant for stocks / CFDs on stocks) | confirmed (schema) — use `TickSizeStopOrder` when present, else the scheme element for the price, else `TickSize` |
+| **Related order on an existing position** | **only on End-of-Day netting.** With real-time (intraday) netting: "It is not possible to place orders related to an individual position." | confirmed (learn pages) |
+
+### ⚠️ Impact on §4 (Q3 = create a stop when none exists) — decision needed before US2
+
+If the derivatives account uses real-time netting (the default for most current Saxo accounts), research §4 cannot be implemented as written: a stop cannot be related to the position. The only possible stop is a **standalone** `StopIfTraded` for the net size, opposite side. Such a stop is **not** cancelled when the position is closed by another order and could then open a reverse position. Options to be chosen by the owner before T020/T021:
+
+- **A** — create a standalone stop and accept the residual risk (document it in the UI tooltip);
+- **B** — create a standalone stop and have the positions endpoint flag/cancel orphan stops on instruments with no open position;
+- **C** — refuse ("No stop to move") when no stop exists (reverts Q3 to option B).
