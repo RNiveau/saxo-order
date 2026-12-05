@@ -6,6 +6,10 @@ class EmptyResponseException(SaxoException):
     pass
 
 
+class OrderOutcomeUnknown(SaxoException):
+    pass
+
+
 class AnthropicException(Exception):
     pass
 

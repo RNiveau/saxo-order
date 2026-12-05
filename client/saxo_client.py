@@ -31,7 +31,11 @@ from model import (
 from model.asset import Asset
 from model.enum import Exchange
 from utils.configuration import Configuration
-from utils.exception import EmptyResponseException, SaxoException
+from utils.exception import (
+    EmptyResponseException,
+    OrderOutcomeUnknown,
+    SaxoException,
+)
 from utils.logger import Logger
 
 logger = Logger.get_logger("saxo_client")
@@ -1049,6 +1053,14 @@ class SaxoClient:
         self, response: httpx.Response, payload: Dict[str, Any]
     ) -> None:
         status = response.status_code
+        if status < 400:
+            try:
+                response.json()
+            except ValueError:
+                raise OrderOutcomeUnknown(
+                    f"HTTP {status} with an unreadable body: "
+                    f"{response.text[:MAX_LOGGED_BODY_LENGTH]!r}"
+                )
         if status < 400 or status == 401:
             self._check_response(response)
             return
@@ -1059,6 +1071,8 @@ class SaxoClient:
             f"X-Correlation={correlation}, body={body!r}, payload={payload}"
         )
         message = f"HTTP {status} (X-Correlation={correlation})"
+        if status >= 500:
+            raise OrderOutcomeUnknown(f"{message}: {body}")
         if body == "":
             raise EmptyResponseException(f"{message} with an empty body")
         try:

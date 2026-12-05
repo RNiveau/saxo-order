@@ -24,7 +24,11 @@ from model import (
 )
 from tests.utils.configuration import MockConfiguration
 from utils.configuration import Configuration
-from utils.exception import EmptyResponseException, SaxoException
+from utils.exception import (
+    EmptyResponseException,
+    OrderOutcomeUnknown,
+    SaxoException,
+)
 
 SAXO_URL = "https://saxo.test/"
 
@@ -498,7 +502,7 @@ class TestOrdersAreNeverReplayed:
             return httpx.Response(502 if len(calls) == 1 else 200, json={})
 
         async with build_client(handler) as client:
-            with pytest.raises(httpx.HTTPStatusError):
+            with pytest.raises(OrderOutcomeUnknown):
                 await client.set_order(
                     account=Account(key="account", name="account"),
                     order=_order(),
@@ -946,3 +950,45 @@ class TestSetOcoOrder:
         assert json.loads(requests[0].content) == {
             "Orders": [leg("Limit", 180.0), leg("StopIfTraded", 150.0)]
         }
+
+
+class TestOrderOutcome:
+    async def _place_oco(self, response: httpx.Response):
+        async with build_client(lambda request: response) as client:
+            await client.set_oco_stop_and_limit(
+                CFD_ACCOUNT,
+                211,
+                "CfdOnIndex",
+                Direction.SELL,
+                2,
+                24152.0,
+                24400.0,
+                "GoodTillCancel",
+            )
+
+    @pytest.mark.parametrize(
+        "response",
+        [
+            httpx.Response(
+                503,
+                json={"ErrorInfo": {"ErrorCode": "X", "Message": "busy"}},
+            ),
+            httpx.Response(502, text="<html>Bad gateway</html>"),
+            httpx.Response(200, text="<html>ok</html>"),
+        ],
+        ids=["5xx-error-info", "5xx-html", "2xx-unreadable"],
+    )
+    async def test_unknown_outcome(self, response):
+        with pytest.raises(OrderOutcomeUnknown):
+            await self._place_oco(response)
+
+    async def test_4xx_error_info_is_a_definite_rejection(self):
+        response = httpx.Response(
+            400,
+            json={"ErrorInfo": {"ErrorCode": "X", "Message": "too close"}},
+        )
+
+        with pytest.raises(SaxoException, match="too close") as error:
+            await self._place_oco(response)
+
+        assert not isinstance(error.value, OrderOutcomeUnknown)

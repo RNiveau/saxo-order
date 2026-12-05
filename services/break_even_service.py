@@ -27,6 +27,7 @@ from utils.exception import (
     BreakEvenRejected,
     DerivativesAccountNotConfigured,
     EmptyResponseException,
+    OrderOutcomeUnknown,
     PositionNotFound,
     SaxoException,
 )
@@ -35,6 +36,11 @@ from utils.logger import Logger
 logger = Logger.get_logger("break_even_service")
 
 BROKER_ERRORS = (SaxoException, httpx.HTTPError)
+AMBIGUOUS_ORDER_ERRORS = (
+    httpx.HTTPError,
+    EmptyResponseException,
+    OrderOutcomeUnknown,
+)
 ALREADY_AT_BREAK_EVEN = "already at break-even"
 _locks: Dict[str, asyncio.Lock] = {}
 
@@ -409,7 +415,7 @@ class BreakEvenService:
         take_profit: OpenOrder,
         oco_error: Exception,
     ) -> None:
-        if isinstance(oco_error, (httpx.HTTPError, EmptyResponseException)):
+        if isinstance(oco_error, AMBIGUOUS_ORDER_ERRORS):
             logger.error(
                 f"break-even {position.net_position_id}: OCO outcome unknown "
                 f"({oco_error!r}), take-profit {take_profit.order_id} at "

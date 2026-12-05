@@ -32,6 +32,7 @@ from utils.exception import (
     BreakEvenRejected,
     DerivativesAccountNotConfigured,
     EmptyResponseException,
+    OrderOutcomeUnknown,
     PositionNotFound,
     SaxoException,
 )
@@ -555,8 +556,9 @@ class TestApplyBreakEven:
                 response=httpx.Response(503),
             ),
             EmptyResponseException("HTTP 502 with an empty body"),
+            OrderOutcomeUnknown("HTTP 503: busy"),
         ],
-        ids=["timeout", "5xx", "empty"],
+        ids=["timeout", "5xx", "empty", "unknown"],
     )
     async def test_ambiguous_oco_failure_does_not_re_place_the_tp(
         self, be_client, configuration, caplog, oco_error
