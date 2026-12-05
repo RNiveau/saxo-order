@@ -38,7 +38,6 @@ Any open order, as returned by `SaxoClient.get_open_orders()` (all accounts); th
 | `duration_type` | str | `Duration.DurationType`, sent back unchanged on PATCH |
 | `expiration` | str \| None | `Duration.ExpirationDateTime` |
 | `limit_price` | float \| None | `StopLimitPrice`, only for `StopLimit` |
-| `external_reference` | str \| None | `be:{Uic}:{AssetType}:{Sell\|Buy}` for stops created by the application |
 
 `OpenOrder` is also what `get_open_orders()` returns to the existing available-funds validation (`saxo_order/service.py::get_account_open_orders`).
 

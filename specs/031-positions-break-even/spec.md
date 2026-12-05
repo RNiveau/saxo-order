@@ -15,7 +15,8 @@
 
 ### Session 2026-12-06
 
-- **Q**: Saxo forbids orders related to a position under real-time netting, so a created stop is standalone and survives the position's closure. How is that handled? → **A**: Option "B + OCO". If the position has a working take-profit (limit) order, that order is replaced by an OCO pair (same take-profit + the break-even stop), so whichever fills cancels the other. Otherwise a standalone stop is created and tagged as created by the application; tagged stops whose position no longer exists (or has been reversed) are cancelled automatically by a periodic cleanup.
+- **Q**: Saxo forbids orders related to a position under real-time netting, so a created stop is standalone and survives the position's closure. How is that handled? → **A**: If the position has a working take-profit (limit) order, that order is replaced by an OCO pair (same take-profit + the break-even stop), so whichever fills cancels the other. Otherwise a standalone stop is created.
+- **Q**: Should standalone stops left behind after a position is closed (orphans) be cleaned up automatically? → **A**: No (option A). The residual risk is accepted and made visible to the trader: the UI warns, before and after the action, that a standalone stop is not cancelled when the position is closed by another order.
 
 ## Context
 
@@ -57,7 +58,7 @@ On a position that is in profit, the trader clicks the "BE" button on its row. T
 2. **Given** a short position in profit with a stop above entry, **When** the trader clicks "BE", **Then** the stop price is set to the break-even price (entry − offset).
 3. **Given** a position whose stop is already at (or beyond, in the profitable direction) the break-even price, **When** the list is displayed, **Then** the "BE" button is replaced by a "BE" badge and no action is offered — the feature never moves a stop backwards.
 4. **Given** a position currently at a loss (current price on the wrong side of the break-even price), **When** the list is displayed, **Then** the "BE" button is disabled with an explanation ("price not beyond break-even" with the break-even price), because such a stop would trigger immediately.
-5. **Given** a position with no protective stop order, **When** the trader clicks "BE", **Then** a stop order is created at the break-even price for the full position size in the closing direction — paired as OCO with the position's take-profit order when one exists, otherwise standalone and tagged as created by the application — and the row shows it with a "BE" badge.
+5. **Given** a position with no protective stop order, **When** the trader clicks "BE", **Then** a stop order is created at the break-even price for the full position size in the closing direction — paired as OCO with the position's take-profit order when one exists, otherwise standalone — and the row shows it with a "BE" badge. When the stop is standalone, the row also shows a warning that it must be cancelled manually if the position is closed by another order.
 6. **Given** the trader clicks "BE", **When** the request is in progress, **Then** the button shows a pending state and cannot be clicked again until the outcome is known.
 7. **Given** the broker rejects the change, **When** the outcome comes back, **Then** the row shows the broker's reason, the displayed stop is unchanged, and the trader can retry.
 
@@ -101,8 +102,7 @@ From a position row, the trader clicks the instrument name to open the existing 
 - **FR-006**: The break-even price MUST be the position's (size-weighted average) entry price shifted by a configurable offset in points in the profitable direction: entry + offset for a long, entry − offset for a short. The default offset MUST be 2 points; an offset of 0 MUST mean strict entry price.
 - **FR-007**: The "BE" action MUST modify the existing protective stop order(s) of the position to the break-even price, keeping their size, and MUST NOT move a stop in the unfavourable direction.
 - **FR-007b**: When the position has no protective stop order, the "BE" action MUST create one at the break-even price, for the full position size, in the closing direction (sell for a long, buy for a short), valid until cancelled. If the position has exactly one working take-profit order (limit, closing direction, same size), the take-profit MUST be replaced by an OCO pair made of the same take-profit and the new stop. Otherwise the stop is standalone.
-- **FR-007c**: Every stop created by the application MUST carry a reference identifying it as an application-created break-even stop for that instrument and closing direction.
-- **FR-016**: The system MUST cancel application-created stops whose instrument has no open position in the derivatives account, or whose position is now in the same direction as the stop. This cleanup MUST run on every positions refresh and on a schedule at least every 5 minutes during the CFD session (Monday–Friday, 02:00–22:00 Paris), even when the application is closed. Each cancellation MUST be logged. Stops not created by the application (including entry stop orders) MUST never be cancelled.
+- **FR-007c**: When the "BE" action would create a standalone stop (no stop and no take-profit), the "BE" button tooltip MUST warn that the created stop is not cancelled automatically if the position is closed by another order, and the success message MUST repeat that warning. No automatic cleanup of such stops is performed.
 - **FR-008**: The "BE" action MUST be disabled, with a visible reason, when the position is not beyond break-even in the profitable direction.
 - **FR-009**: The system MUST re-validate the position (still open, price still beyond break-even) at execution time and refuse the action with a clear reason if validation fails.
 - **FR-010**: While a "BE" action is pending, the row MUST show a pending state and MUST prevent a second submission for the same position.
@@ -136,7 +136,7 @@ From a position row, the trader clicks the instrument name to open the existing 
 - The offset is a single value applied to all instruments (points, not percentage); per-instrument offsets are out of scope.
 - A position is shown as a net position per instrument; when built from several fills, its entry price is the size-weighted average entry.
 - The trader is the sole user; no permission model beyond the existing application access is needed.
-- Moving a stop to break-even modifies the existing stop order rather than cancelling and re-creating it, so the position is never unprotected during the change. Under real-time netting Saxo cannot relate an order to a position: a created stop is either one leg of an OCO with the take-profit, or a standalone tagged stop covered by FR-016. Between a manual closure and the next cleanup (≤ 5 minutes), a standalone stop can still trigger and open a reverse position; this residual risk is accepted.
+- Moving a stop to break-even modifies the existing stop order rather than cancelling and re-creating it, so the position is never unprotected during the change. Under real-time netting Saxo cannot relate an order to a position: a created stop is either one leg of an OCO with the take-profit, or a standalone stop. A standalone stop is not cancelled when the position is closed by another order (manual close) and could then open a reverse position; this risk is accepted by the owner and surfaced in the UI (FR-007c).
 - No confirmation dialog: the user explicitly asked for a single click; safety comes from FR-007/FR-008/FR-009 (never loosen a stop, never place a stop that triggers immediately).
 - Take-profit / limit orders attached to the position are not modified.
 - No new persistence is introduced: positions and orders are read live from the broker.
@@ -147,3 +147,4 @@ From a position row, the trader clicks the instrument name to open the existing 
 - Trailing stops or moving a stop to any price other than break-even.
 - Positions from Binance, Ouinex or the long-term stock account.
 - Push notifications when a position becomes eligible for break-even.
+- Automatic cleanup of orphan standalone stops (owner decision 2026-12-06, option A).

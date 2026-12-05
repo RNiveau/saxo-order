@@ -292,7 +292,6 @@ class SaxoClient:
                 ),
                 expiration=order.get("Duration", {}).get("ExpirationDateTime"),
                 limit_price=order.get("StopLimitPrice"),
-                external_reference=order.get("ExternalReference"),
             )
             for order in orders
             if "Price" in order

@@ -31,7 +31,6 @@ class OpenOrder:
     duration_type: str
     expiration: Optional[str] = None
     limit_price: Optional[float] = None
-    external_reference: Optional[str] = None
 
 
 @dataclass

@@ -21,16 +21,14 @@ All items resolved; none blocks planning. Items marked **verify on SIM** are Sax
 - **Rationale**: Spec Assumptions require the position never to be unprotected; cancel + recreate opens a window without a stop.
 - **Alternatives**: Cancel + re-place — rejected for the reason above.
 
-## 4. Creating a stop when none exists (Q3 = A, revised 2026-12-06 to "B + OCO")
+## 4. Creating a stop when none exists (Q3 = A, revised 2026-12-06)
 
 Saxo forbids orders related to a position under real-time netting (see "SIM verification"), so a stop cannot be attached to the position.
 
-- **Take-profit present** — exactly one working `Limit` order on the same instrument, closing direction, same size: cancel it (`DELETE trade/v2/orders/{id}?AccountKey=..`), then place an OCO pair with top-level `Orders: [take_profit_limit, be_stop]` (no parent), both GoodTillCancel (or the take-profit's original duration), both with `ExternalReference`. When one leg fills, Saxo cancels the other: no orphan. The position is without take-profit for the duration of two calls; it is never without stop protection, since it had none before. If the OCO placement fails after the cancel, the original take-profit is re-placed and the error is returned.
-- **No take-profit**: place a standalone `StopIfTraded` with `ExternalReference`.
-- **Tag**: `ExternalReference = "be:{Uic}:{AssetType}:{Sell|Buy}"` (≤ 50 chars, confirmed accepted on POST and returned on `port/v1/orders`). Using Uic/AssetType rather than `NetPositionId` keeps the tag valid if the id format changes.
-- **Orphan cleanup** (`cleanup_orphan_stops`): working orders whose `ExternalReference` starts with `be:` and whose instrument has no non-zero net position in the derivatives account, or whose net position is in the same direction as the stop (position reversed). Cancelled with one `DELETE trade/v2/orders/{id1,id2}?AccountKey=..` (Saxo stops at the first error; each result is logged). Only tagged orders are ever cancelled: the application places **entry** orders as `StopIfTraded` too (`OrderType.OPEN_STOP`), so an untagged stop without a position is not necessarily an orphan.
-- **When**: at the start of every `GET /api/positions/derivatives` (the panel polls every 60 s) and through a new Lambda command `orphan_stops` scheduled `cron(0/5 2-21 ? * 2-6 *)` Europe/Paris, so the risk window after a manual close is ≤ 5 minutes even with the UI closed.
-- **Alternatives rejected**: standalone stop without cleanup (option A — unbounded reverse-position risk); refusing (option C — the owner wants one-click protection).
+- **Take-profit present** — exactly one working `Limit` order on the same instrument, closing direction, same size: cancel it (`DELETE trade/v2/orders/{id}?AccountKey=..`), then place an OCO pair with top-level `Orders: [take_profit_limit, be_stop]` (no parent), keeping the take-profit's price and duration, the stop GoodTillCancel. When one leg fills, Saxo cancels the other: no orphan. If the OCO placement fails after the cancel, the original take-profit is re-placed and the error is returned.
+- **No take-profit**: place a standalone `StopIfTraded` for the full size, closing side.
+- **Orphans (option A)**: no tagging and no automatic cleanup. A standalone stop left after a manual close stays working and can open a reverse position; the UI warns about it (FR-007c).
+- **Alternatives rejected**: tagging with `ExternalReference` + periodic cleanup (option B — rejected by the owner as unnecessary machinery); refusing (option C — the owner wants one-click protection).
 
 ## 5. Quote for eligibility and re-validation
 
@@ -80,4 +78,4 @@ No SIM token was available in the implementation environment, so the shapes belo
 
 ### Impact on §4 — resolved
 
-Decision recorded on 2026-12-06: "B + OCO" (spec Clarifications). §4 above is the resulting design.
+Decisions recorded on 2026-12-06 (spec Clarifications): OCO with the take-profit when there is one, otherwise a standalone stop; orphans handled by option A (accepted risk, UI warning, no cleanup). §4 above is the resulting design.

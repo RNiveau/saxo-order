@@ -31,17 +31,17 @@ Returns the open net positions of the configured derivatives account.
       "stop_prices": [24090.0],
       "break_even_price": 24152.0,
       "status": "eligible",
-      "status_reason": null
+      "status_reason": null,
+      "creates_standalone_stop": false
     }
   ],
-  "updated_at": "2026-12-05T10:15:02Z",
-  "cancelled_orphan_stops": ["5007"]
+  "updated_at": "2026-12-05T10:15:02Z"
 }
 ```
 
 | Status | When | Body |
 |---|---|---|
-| 200 | OK (possibly `positions: []`) | above — orphan cleanup (FR-016) runs first; a cleanup failure is logged and does not fail the request |
+| 200 | OK (possibly `positions: []`) | above |
 | 400 | Saxo error (auth, rate limit…) | `{"detail": "<reason>"}` |
 | 503 | `derivatives_account_id` missing or not found | `{"detail": "Derivatives account not configured"}` / `"... not found"` |
 
@@ -60,9 +60,12 @@ No body. Re-reads the position, quote and stops, then moves/creates stops.
   "updated_stops": [
     {"order_id": "5001", "previous_price": 24090.0, "new_price": 24152.0, "ok": true, "error": null}
   ],
-  "message": null
+  "message": null,
+  "standalone_stop_created": false
 }
 ```
+`creates_standalone_stop` is true when the position has no stop and no take-profit: the UI then shows the FR-007c warning. The POST result carries the same flag as `standalone_stop_created`.
+
 `outcome = "partial"` when at least one stop failed and one succeeded; failed entries carry `ok: false, error: "<broker reason>"`.
 
 | Status | When | `detail` |

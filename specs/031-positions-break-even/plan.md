@@ -44,7 +44,7 @@ Key findings from Phase 0 (details in [research.md](./research.md)):
 | **I. Layered Architecture** | Router `api/routers/positions.py` is thin. Business rules (BE price, eligibility, stop selection, orchestration) live in `services/break_even_service.py`, which receives `SaxoClient` by injection. New client methods (`get_net_positions`, `get_positions_for_account`, `get_quote`, `modify_order_price`, `set_related_stop_order`) return domain models from `model/position.py`, not raw JSON. Frontend: API calls only through `positionsService` in `frontend/src/services/api.ts`; `PositionsPanel` is props in / events out. Data fetching sits in `Navigation`, matching how it already loads indexes. | ✅ PASS |
 | **II. Clean Code First** | Existing enums reused (`Direction`, `AssetType`); new enums `BreakEvenStatus`, `BreakEvenOutcome`, `SaxoOrderType`-like values for open-order types instead of string literals. No `assert` in production code — invariant violations raise `SaxoException`. | ✅ PASS |
 | **III. Configuration-Driven** | Two new `config.yml` keys: `derivatives_account_id` (required for the feature) and `break_even_offset_points` (default `2`). Exposed as `Configuration` properties. No secret added. | ✅ PASS |
-| **IV. Safe Deployment** | One new scheduled Lambda command (`orphan_stops`) declared in Pulumi like the existing ones (`scheduler.py`), deployed with `./deploy.sh`. No DynamoDB change. `prod_config.yml` gets the two keys. | ✅ PASS |
+| **IV. Safe Deployment** | No infrastructure change; no Pulumi/Lambda/DynamoDB change. `prod_config.yml` gets the two keys. | ✅ PASS |
 | **V. Domain Model Integrity** | No candles involved. Positions carry `exchange = saxo` explicitly so the asset link uses `?exchange=saxo` and never infers the venue from `country_code`. | ✅ PASS |
 | **Planning Requirement** | Spec clarified by the owner (3 answers). Implementation awaits approval of this plan. | ✅ PASS |
 
@@ -79,7 +79,7 @@ model/
 
 client/
 ├── saxo_client.py               # + get_net_positions, get_quote, modify_order_price, cancel_orders,
-│                                #   set_stop_order / OCO with ExternalReference;
+│                                #   set_stop_order, set_oco_stop_and_limit;
 │                                #   get_open_orders() now returns OpenOrder models (paginated)
 └── mock_saxo_client.py          # + same methods with CFD fixtures (local dev without token)
 
@@ -87,11 +87,7 @@ services/
 └── break_even_service.py        # NEW - pure BE rules + BreakEvenService orchestration
 
 saxo_order/
-├── service.py                   # get_account_open_orders works on OpenOrder
-└── commands/orphan_stops.py     # NEW - Lambda entry for the scheduled orphan cleanup
-
-lambda_function.py               # + "orphan_stops" command
-pulumi/                          # + orphan_stops Lambda + schedule cron(0/5 2-21 ? * 2-6 *)
+└── service.py                   # get_account_open_orders works on OpenOrder
 
 utils/
 └── configuration.py             # + derivatives_account_id, break_even_offset_points

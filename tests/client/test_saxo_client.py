@@ -676,8 +676,6 @@ class TestDerivativePositions:
         assert [o.order_id for o in orders] == ["5001", "5002", "5003", "5004"]
         stop, stop_limit, limit, pending_child = orders
         assert stop.account_key == "cfd-account-key"
-        assert stop.external_reference is None
-        assert pending_child.external_reference == "be:211_CfdOnIndex:Sell"
         assert stop.direction == Direction.SELL
         assert stop.open_order_type == OpenOrderType.STOP_IF_TRADED
         assert stop.price == 24090.0
