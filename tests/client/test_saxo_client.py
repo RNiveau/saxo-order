@@ -979,7 +979,9 @@ class TestOrderOutcome:
         ids=["5xx-error-info", "5xx-html", "2xx-unreadable"],
     )
     async def test_unknown_outcome(self, response):
-        with pytest.raises(OrderOutcomeUnknown):
+        with pytest.raises(
+            OrderOutcomeUnknown, match="check open orders before retrying"
+        ):
             await self._place_oco(response)
 
     async def test_4xx_error_info_is_a_definite_rejection(self):

@@ -57,6 +57,7 @@ RETRY_BACKOFF_SECONDS = 0.5
 REQUEST_TIMEOUT_SECONDS = 30.0
 MAX_LOGGED_BODY_LENGTH = 2000
 PNL_IN_BASE_CURRENCY = "ProfitLossOnTradeInBaseCurrency"
+OUTCOME_UNKNOWN = "order outcome unknown, check open orders before retrying"
 
 
 class SaxoClient:
@@ -1058,7 +1059,8 @@ class SaxoClient:
                 response.json()
             except ValueError:
                 raise OrderOutcomeUnknown(
-                    f"HTTP {status} with an unreadable body: "
+                    f"{OUTCOME_UNKNOWN}: HTTP {status} with an unreadable "
+                    "body: "
                     f"{response.text[:MAX_LOGGED_BODY_LENGTH]!r}"
                 )
         if status < 400 or status == 401:
@@ -1072,7 +1074,7 @@ class SaxoClient:
         )
         message = f"HTTP {status} (X-Correlation={correlation})"
         if status >= 500:
-            raise OrderOutcomeUnknown(f"{message}: {body}")
+            raise OrderOutcomeUnknown(f"{OUTCOME_UNKNOWN}: {message}: {body}")
         if body == "":
             raise EmptyResponseException(f"{message} with an empty body")
         try:
