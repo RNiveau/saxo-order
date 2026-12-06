@@ -378,7 +378,7 @@ class GSheetClient:
             return f"'{self.sheet_name}'!{column}{base_row}"
 
         def optional_ref(column: str) -> str:
-            return f'=IF(ISBLANK({ref(column)}),"",{ref(column)})'
+            return f'=IF(ISBLANK({ref(column)});"";{ref(column)})'
 
         return [
             f"={ref('A')}",
