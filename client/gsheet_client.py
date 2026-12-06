@@ -374,25 +374,10 @@ class GSheetClient:
     def _generate_long_term_row(
         self, base_row: int, comment: Optional[str]
     ) -> List:
-        def ref(column: str) -> str:
-            return f"'{self.sheet_name}'!{column}{base_row}"
-
-        def optional_ref(column: str) -> str:
-            return f'=IF(ISBLANK({ref(column)});"";{ref(column)})'
-
+        columns = ["A", "U", "C", "D", "F", "AB", "W", "X", "Z", "AG"]
         return [
-            f"={ref('A')}",
-            f"={ref('U')}",
-            f"={ref('C')}",
-            optional_ref("D"),
-            f"={ref('F')}",
-            optional_ref("AB"),
-            optional_ref("W"),
-            optional_ref("X"),
-            optional_ref("Z"),
-            optional_ref("AG"),
-            comment or "",
-        ]
+            f"='{self.sheet_name}'!{column}{base_row}" for column in columns
+        ] + [comment or ""]
 
     def _get_sheet_properties(self, sheet_name: str) -> Optional[Any]:
         spreadsheet = (
