@@ -55,7 +55,7 @@ Telegram --HTTPS--> API Gateway (REST) --> bot Lambda --> DynamoDB, read-only, 2
 2. **Secret**: the `X-Telegram-Bot-Api-Secret-Token` header is compared in constant time with a random secret of at least 32 characters. Missing or wrong: 403, and nothing else is processed.
 3. **Sender**: private chat only, and both user id and chat id must match the trader's. Otherwise: empty 200, so that Telegram does not retry.
 4. **Permissions**: a dedicated IAM role with `Scan` on `workflow_orders`, `Query` on `alert_digests` and its own logs. No S3 (Saxo tokens), no write, no other table.
-5. **Isolation**: a small zip holding only the bot code. The existing image must not be reused: `Dockerfile` copies the whole folder, `secrets.yml` included.
+5. **Isolation**: a dedicated Docker image whose Dockerfile copies the bot's files one by one, never `COPY . .`. The existing image must not be reused: its `Dockerfile` copies the whole folder, `secrets.yml` included. `./deploy.sh` builds and pushes both images.
 6. **No bot token in this Lambda**: the answer is returned in the webhook's HTTP response.
 7. **Limits**: throttling at 1 request per second (burst 5) and an AWS budget alert. Throttling is best effort, not a cost guarantee.
 8. **Logs**: never the headers, the secret or the message text.
@@ -66,11 +66,13 @@ After the sender check, a caught error returns 200 with "service unavailable" an
 
 **Accepted risks**: message content goes through Telegram, without end-to-end encryption. If every barrier falls, an attacker can read triggers and briefs, and nothing more. A stolen bot token allows fake alerts, webhook hijacking and possibly reading this chat's messages: revoke it in BotFather at the first doubt, never trade on a message alone, and enable two-step verification on Telegram.
 
-## Constitution deviations (to approve)
+### Local test
 
-**Principle IV.2** (Docker) requires Lambdas to be deployed as Docker images. The bot uses a zip, because isolation from `secrets.yml` matters more here and the bot needs only `boto3`, provided by AWS, and `tzdata`, bundled for Paris time. It is still managed by Pulumi and deployed by `./deploy.sh`.
+The image is based on the AWS Lambda Python image, which includes a local runtime emulator. The bot can be run on the PC, bound to `127.0.0.1`, and called with sample Telegram events, without deploying or registering a webhook. This covers the secret, the sender check and the answers, but not API Gateway (IP filter, throttling) nor the IAM role.
 
-**Principle I** (DynamoDB access through `client/`): the bot has its own minimal reader, because `DynamoDBClient` needs `aioboto3`. Criterion 8 guards against drift. Enum values come from `model/enum.py`, bundled rather than retyped.
+## Constitution deviation (to approve)
+
+**Principle I** (DynamoDB access through `client/`): the bot has its own minimal reader, so that the exposed image carries neither the full client, which can write to every table, nor its dependencies. Criterion 8 guards against drift. Enum values come from `model/enum.py`, copied into the image rather than retyped.
 
 ## Acceptance criteria
 
@@ -80,5 +82,6 @@ After the sender check, a caught error returns 200 with "service unavailable" an
 4. Until today's full brief is stored (normally by 18:35), or at the weekend, `/alertes` shows the last brief with its date.
 5. After a manual single-asset scan, `/alertes` still shows the full brief.
 6. A call from outside Telegram's ranges is refused before reaching the Lambda. A wrong secret gives 403. Another Telegram user gets no answer.
-7. The deployed zip contains neither `secrets.yml` nor any token, and the bot role is denied access to S3 and to DynamoDB writes.
+7. The bot image contains neither `secrets.yml` nor any token, and the bot role is denied access to S3 and to DynamoDB writes.
 8. A test builds stored items with the existing DynamoDB client and reads them with the bot, so that the two formats cannot drift apart.
+9. The image runs on the PC and answers sample events for the three commands, a wrong secret and another user.
