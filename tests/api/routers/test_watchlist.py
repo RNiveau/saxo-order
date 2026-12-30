@@ -13,7 +13,7 @@ from api.routers.watchlist import (
 from client.saxo_client import SaxoClient
 from model import Currency
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture(autouse=True)

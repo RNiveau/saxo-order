@@ -45,7 +45,7 @@ async def test_the_router_awaits_the_saxo_client(
     """
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(
-        transport=transport, base_url="http://test"
+        transport=transport, base_url="http://localhost"
     ) as client:
         saxo_request = asyncio.create_task(client.get("/api/fund/accounts"))
         await asyncio.sleep(0.1)
