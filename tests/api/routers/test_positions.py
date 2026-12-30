@@ -31,7 +31,7 @@ from utils.exception import (
     SaxoException,
 )
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 def _position(

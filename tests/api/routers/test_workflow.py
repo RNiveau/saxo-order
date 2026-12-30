@@ -7,7 +7,7 @@ from api.dependencies import get_dynamodb_client, get_saxo_client
 from api.main import app
 from client.saxo_client import SaxoClient
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture(autouse=True)
