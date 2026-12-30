@@ -17,7 +17,7 @@ SECRET_HEADER = "x-telegram-bot-api-secret-token"
 SECRET_VARIABLE = "TELEGRAM_WEBHOOK_SECRET"
 TRADER_ID_VARIABLE = "TELEGRAM_TRADER_ID"
 PRIVATE_CHAT = "private"
-UNAVAILABLE = "Service indisponible, réessaie plus tard."
+UNAVAILABLE = "Service indisponible, réessayez plus tard."
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)

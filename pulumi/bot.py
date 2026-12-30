@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 
 import pulumi_aws as aws
 
@@ -11,6 +12,34 @@ ROUTE = "telegram"
 
 # https://core.telegram.org/bots/webhooks
 TELEGRAM_IP_RANGES = ["149.154.160.0/20", "91.108.4.0/22"]
+
+
+WEBHOOK_SECRET_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,256}")
+
+
+def is_configured(*names: str) -> bool:
+    """Tell whether an optional part of the stack must be deployed.
+
+    None of its values: skipped, so that the rest can still be deployed.
+    Only some of them: refused, since it is a mistake.
+    """
+    config = pulumi.Config()
+    missing = [name for name in names if config.get_secret(name) is None]
+    if not missing:
+        return True
+    if len(missing) < len(names):
+        raise pulumi.RunError(f"Missing config: {', '.join(missing)}")
+    pulumi.log.warn(f"Not deployed, config not set: {', '.join(names)}")
+    return False
+
+
+def _check_webhook_secret(secret: str) -> str:
+    if WEBHOOK_SECRET_PATTERN.fullmatch(secret) is None:
+        raise pulumi.RunError(
+            "telegram-webhook-secret must have 32 to 256 characters "
+            "among A-Z a-z 0-9 _ -"
+        )
+    return secret
 
 
 def bot_lambda(
@@ -33,13 +62,13 @@ def bot_lambda(
         image_uri=pulumi.Output.concat(
             repository_url, ":bot-", config.require("image-tag")
         ),
-        memory_size=256,
+        memory_size=512,
         timeout=15,
         environment=aws.lambda_.FunctionEnvironmentArgs(
             variables={
                 "TELEGRAM_WEBHOOK_SECRET": config.require_secret(
                     "telegram-webhook-secret"
-                ),
+                ).apply(_check_webhook_secret),
                 "TELEGRAM_TRADER_ID": config.require_secret(
                     "telegram-trader-id"
                 ),

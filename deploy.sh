@@ -8,8 +8,9 @@ bot_image=${registry}/k-order:bot-${date}
 
 aws ecr get-login-password --region eu-west-1 | docker login --username AWS --password-stdin ${registry}
 
-docker build --platform linux/amd64 -t ${image} .
-docker build --platform linux/amd64 -f Dockerfile.bot -t ${bot_image} .
+# Lambda refuses the attestations that recent Docker versions add by default.
+docker build --platform linux/amd64 --provenance=false -t ${image} .
+docker build --platform linux/amd64 --provenance=false -f Dockerfile.bot -t ${bot_image} .
 docker push ${image}
 docker push ${bot_image}
 echo New images are: ${image} and ${bot_image}

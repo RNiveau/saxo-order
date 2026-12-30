@@ -50,6 +50,7 @@ Workflow triggers and the daily brief are sent to Telegram, and to Slack only wh
 | `telegram_chat_id` | chat that receives the messages |
 
 Leave either one empty to keep these messages on Slack. Technical errors always go to Slack.
+
 ## Telegram bot
 
 The bot answers `/jour`, `/workflows` and `/alertes`, to the trader only and read-only. It runs in its own Lambda and image (`Dockerfile.bot`). See `specs/032-telegram-bot/spec.md`.
@@ -57,7 +58,7 @@ The bot answers `/jour`, `/workflows` and `/alertes`, to the trader only and rea
 ### Set up
 
 1. In Telegram, send `/newbot` to [@BotFather](https://t.me/BotFather) and put the token in `secrets.yml` (`telegram_bot_token`).
-2. Send any message to the new bot, then read your user id (`message.from.id`). This only works while no webhook is registered:
+2. Send any message to the new bot, then read your user id (`message.from.id`). It is also the `telegram_chat_id` of the notifications. This only works while no webhook is registered:
 
    ```bash
    read -rs TOKEN && curl -s "https://api.telegram.org/bot${TOKEN}/getUpdates"; unset TOKEN
@@ -66,12 +67,16 @@ The bot answers `/jour`, `/workflows` and `/alertes`, to the trader only and rea
 4. Set the Pulumi config. `Pulumi.prd.yaml` is public: always use `--secret` here, and let Pulumi prompt for the values.
 
    ```bash
-   cd pulumi
-   pulumi config set --secret telegram-webhook-secret
-   pulumi config set --secret telegram-trader-id
-   pulumi config set --secret budget-email
-   pulumi config set budget-amount-usd 10
+   (
+     cd pulumi
+     pulumi config set --secret telegram-webhook-secret
+     pulumi config set --secret telegram-trader-id
+     pulumi config set --secret budget-email
+     pulumi config set budget-amount-usd 10
+   )
    ```
+
+   Without the first two values the bot is not deployed, and without the last two the budget alert is not. The rest of the stack still is.
 5. Run `./deploy.sh`, then register the webhook. The secret is prompted for:
 
    ```bash
