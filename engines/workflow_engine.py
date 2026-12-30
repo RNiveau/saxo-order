@@ -1,7 +1,6 @@
+import datetime
 import logging
-from typing import List, Optional
-
-from slack_sdk import WebClient
+from typing import Dict, List, Optional
 
 from client.aws_client import DynamoDBClient
 from client.saxo_client import SaxoClient
@@ -33,8 +32,8 @@ from model import (
     WorkflowLocation,
     WorkflowSignal,
 )
-from model.enum import AssetType
 from services.candles_service import CandlesService
+from services.notification_service import NotificationService
 from utils.exception import SaxoException
 from utils.helper import get_date_utc0, market_name_from_symbol
 from utils.logger import Logger
@@ -50,137 +49,211 @@ class WorkflowEngine:
     def __init__(
         self,
         workflows: List[Workflow],
-        slack_client: WebClient,
+        notification_service: NotificationService,
         candles_service: CandlesService,
         saxo_client: SaxoClient,
         dynamodb_client: DynamoDBClient,
     ) -> None:
         self.logger = Logger.get_logger("workflow_engine", logging.DEBUG)
         self.workflows = workflows
-        self.slack_client = slack_client
+        self.notification_service = notification_service
         self.candles_service = candles_service
         self.saxo_client = saxo_client
         self.dynamodb_client = dynamodb_client
 
     async def run(self) -> None:
-        results = []
+        """Evaluate every workflow, then record and notify the triggers.
+
+        An unexpected error on one workflow is raised only once the others
+        are handled, so that it is still reported by the caller.
+        """
+        triggers = []
+        unexpected_errors: List[Exception] = []
         for workflow in self.workflows:
-            if workflow.enable and (
-                workflow.end_date is None
-                or workflow.end_date >= get_date_utc0().date()
+            if not workflow.enable or (
+                workflow.end_date is not None
+                and workflow.end_date < get_date_utc0().date()
             ):
-                self.logger.info(f"Run workflow {workflow.name}")
-                condition = workflow.conditions[0]
-                try:
-                    candles = await self._get_candles_from_indicator_ut(
-                        workflow, condition.indicator
-                    )
-                except SaxoException as e:
-                    self.logger.error(
-                        f"Can't get candles for {workflow.name} {e}"
-                    )
-                    continue
-                if len(candles) > 0:
-                    self.logger.debug(
-                        f"first candle for this indicator is {candles[0]}"
-                    )
-                workflow_map = {
-                    IndicatorType.MA7: MA7Workflow,
-                    IndicatorType.MA50: MA50Workflow,
-                    IndicatorType.MA200: MA200Workflow,
-                    IndicatorType.COMBO: ComboWorkflow,
-                    IndicatorType.BBB: BBWorkflow,
-                    IndicatorType.BBH: BBWorkflow,
-                    IndicatorType.POL: PolariteWorkflow,
-                    IndicatorType.ZONE: ZoneWorkflow,
-                }
-                indicator_name = workflow.conditions[0].indicator.name
-                workflow_instance: AbstractWorkflow
-                if indicator_name == IndicatorType.INCLINED:
-                    workflow_instance = InclinedWorkflow(
-                        self.saxo_client, workflow.index
-                    )
-                else:
-                    workflow_class = workflow_map.get(indicator_name)
-                    if workflow_class is None:
-                        self.logger.error(
-                            f"indicator {indicator_name} is not handle"
-                        )
-                        continue
-                    workflow_instance = workflow_class()
-                try:
-                    results.append(
-                        (
-                            workflow,
-                            await self._run_workflow(
-                                workflow, candles, workflow_instance
-                            ),
-                        )
-                    )
-                except SaxoException as e:
-                    self.logger.warning(
-                        f"Skipping workflow {workflow.name}: {e}"
-                    )
-            else:
                 self.logger.info(f"Workflow {workflow.name} will not run")
-
-        for order in results:
-            if order[1] is not None:
-                asset = await self.saxo_client.get_asset(order[1][1].code)
-                log = (
-                    f"Workflow `{order[0].name}` will trigger an order "
-                    f"{order[1][1].direction} for {order[1][1].quantity} "
-                    f"{order[1][1].code} at {order[1][1].price}: last price "
-                    f"{order[1][0].close}"
+                continue
+            self.logger.info(f"Run workflow {workflow.name}")
+            try:
+                result = await self._evaluate(workflow)
+            except SaxoException as e:
+                self.logger.warning(f"Skipping workflow {workflow.name}: {e}")
+                continue
+            except Exception as e:
+                self.logger.error(
+                    f"Workflow {workflow.name} failed unexpectedly: {e}",
+                    exc_info=e,
                 )
-                self.logger.debug(log)
-                channel = (
-                    "#workflows-stock"
-                    if asset["AssetType"] == AssetType.STOCK
-                    else "#workflows"
-                )
-                self.slack_client.chat_postMessage(channel=channel, text=log)
+                unexpected_errors.append(e)
+                continue
+            if result is not None:
+                triggers.append((workflow, *result))
 
-                try:
-                    order_obj = order[1][1]
-                    if order_obj.direction is None or order_obj.type is None:
-                        self.logger.error(
-                            f"Order for {order[0].name} missing "
-                            f"direction or type"
-                        )
-                        continue
-                    if order[0].id is None:
-                        self.logger.error(
-                            f"Workflow {order[0].name} missing id"
-                        )
-                        continue
-                    await self.dynamodb_client.record_workflow_order(
-                        workflow_id=order[0].id,
-                        workflow_name=order[0].name,
-                        order_code=order_obj.code,
-                        order_price=float(order_obj.price),
-                        order_quantity=float(order_obj.quantity),
-                        order_direction=order_obj.direction.name,
-                        order_type=order_obj.type.name,
-                        asset_type=(
-                            asset["AssetType"]
-                            if asset.get("AssetType")
-                            else None
-                        ),
-                        trigger_close=(
-                            float(order[1][0].close)
-                            if order[1][0].close
-                            else None
-                        ),
-                        execution_context="workflow_engine",
-                    )
-                    self.logger.info(
-                        f"Recorded order for workflow {order[0].name}"
-                    )
-                except Exception as e:
-                    self.logger.error(
-                        f"Failed to track order for {order[0].name}: {e}"
-                    )
+        recorded: Dict[str, List[int]] = {}
+        for workflow, close_candle, order in triggers:
+            try:
+                await self._handle_trigger(
+                    workflow, close_candle, order, recorded
+                )
+            except Exception as e:
+                self.logger.error(
+                    f"Trigger of {workflow.name} failed unexpectedly: {e}",
+                    exc_info=e,
+                )
+                unexpected_errors.append(e)
+
+        if unexpected_errors:
+            raise unexpected_errors[0]
+
+    async def _evaluate(
+        self, workflow: Workflow
+    ) -> Optional[tuple[Candle, Order]]:
+        condition = workflow.conditions[0]
+        try:
+            candles = await self._get_candles_from_indicator_ut(
+                workflow, condition.indicator
+            )
+        except SaxoException as e:
+            self.logger.error(f"Can't get candles for {workflow.name} {e}")
+            return None
+        if len(candles) > 0:
+            self.logger.debug(
+                f"first candle for this indicator is {candles[0]}"
+            )
+        workflow_map = {
+            IndicatorType.MA7: MA7Workflow,
+            IndicatorType.MA50: MA50Workflow,
+            IndicatorType.MA200: MA200Workflow,
+            IndicatorType.COMBO: ComboWorkflow,
+            IndicatorType.BBB: BBWorkflow,
+            IndicatorType.BBH: BBWorkflow,
+            IndicatorType.POL: PolariteWorkflow,
+            IndicatorType.ZONE: ZoneWorkflow,
+        }
+        indicator_name = condition.indicator.name
+        workflow_instance: AbstractWorkflow
+        if indicator_name == IndicatorType.INCLINED:
+            workflow_instance = InclinedWorkflow(
+                self.saxo_client, workflow.index
+            )
+        else:
+            workflow_class = workflow_map.get(indicator_name)
+            if workflow_class is None:
+                self.logger.error(f"indicator {indicator_name} is not handle")
+                return None
+            workflow_instance = workflow_class()
+        return await self._run_workflow(workflow, candles, workflow_instance)
+
+    async def _handle_trigger(
+        self,
+        workflow: Workflow,
+        close_candle: Candle,
+        order: Order,
+        recorded: Dict[str, List[int]],
+    ) -> None:
+        """recorded: triggers this run has already recorded, by workflow id.
+        DynamoDB reads are eventually consistent and may miss them."""
+        self.logger.debug(
+            f"Workflow {workflow.name} triggered: {order.direction} "
+            f"{order.quantity} {order.code} at {order.price}, last price "
+            f"{close_candle.close}"
+        )
+        asset_type = await self._get_asset_type(order.code)
+        previous_triggers = await self._get_previous_triggers(workflow)
+        if workflow.id is not None:
+            previous_triggers += recorded.get(workflow.id, [])
+        if (
+            await self._record_trigger(
+                workflow, close_candle, order, asset_type
+            )
+            and workflow.id is not None
+        ):
+            recorded.setdefault(workflow.id, []).append(
+                int(datetime.datetime.now(datetime.UTC).timestamp())
+            )
+        self.notification_service.notify_workflow(
+            workflow=workflow,
+            order=order,
+            last_price=close_candle.close,
+            asset_type=asset_type,
+            tradingview_url=await self._get_tradingview_url(workflow),
+            previous_triggers=previous_triggers,
+        )
+
+    async def _get_asset_type(self, code: str) -> Optional[str]:
+        try:
+            asset = await self.saxo_client.get_asset(code)
+            return asset.get("AssetType") or None
+        except Exception as e:
+            self.logger.error(f"Can't get the asset type of {code}: {e}")
+            return None
+
+    async def _get_previous_triggers(self, workflow: Workflow) -> List[int]:
+        if workflow.id is None:
+            return []
+        try:
+            orders = await self.dynamodb_client.get_workflow_orders(
+                workflow.id
+            )
+            return [int(order["placed_at"]) for order in orders]
+        except Exception as e:
+            self.logger.error(
+                f"Can't read the previous triggers of {workflow.name}: {e}"
+            )
+            return []
+
+    async def _record_trigger(
+        self,
+        workflow: Workflow,
+        close_candle: Candle,
+        order: Order,
+        asset_type: Optional[str],
+    ) -> bool:
+        if order.direction is None or order.type is None:
+            self.logger.error(
+                f"Order for {workflow.name} missing direction or type"
+            )
+            return False
+        if workflow.id is None:
+            self.logger.error(f"Workflow {workflow.name} missing id")
+            return False
+        try:
+            await self.dynamodb_client.record_workflow_order(
+                workflow_id=workflow.id,
+                workflow_name=workflow.name,
+                order_code=order.code,
+                order_price=float(order.price),
+                order_quantity=float(order.quantity),
+                order_direction=order.direction.name,
+                order_type=order.type.name,
+                asset_type=asset_type,
+                trigger_close=(
+                    float(close_candle.close) if close_candle.close else None
+                ),
+                execution_context="workflow_engine",
+                dry_run=workflow.dry_run,
+            )
+        except Exception as e:
+            self.logger.error(
+                f"Failed to track order for {workflow.name}: {e}"
+            )
+            return False
+        self.logger.info(f"Recorded order for workflow {workflow.name}")
+        return True
+
+    async def _get_tradingview_url(self, workflow: Workflow) -> Optional[str]:
+        try:
+            return await self.dynamodb_client.get_tradingview_link(
+                workflow.index.split(":", 1)[0]
+            )
+        except Exception as e:
+            self.logger.warning(
+                f"Can't get the TradingView link of {workflow.index}: {e}"
+            )
+            return None
 
     def _get_market(self, workflow: Workflow):
         if workflow.is_us:

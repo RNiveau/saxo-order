@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, call
 import pytest
 
 from client.saxo_client import SaxoClient
+from client.telegram_client import TelegramClient
 from engines.workflow_engine import MA200_CANDLES, WorkflowEngine
 from model import (
     Candle,
@@ -23,6 +24,9 @@ from model import (
 )
 from model.enum import AssetType
 from services.candles_service import CandlesService
+from services.notification_service import NotificationService
+from services.workflow_trigger_service import PARIS
+from utils.exception import SaxoException, TelegramException
 
 
 @pytest.fixture
@@ -32,7 +36,10 @@ def slack_client(mocker):
 
 @pytest.fixture
 def dynamodb_client():
-    return AsyncMock()
+    client = AsyncMock()
+    client.get_workflow_orders.return_value = []
+    client.get_tradingview_link.return_value = None
+    return client
 
 
 @pytest.fixture
@@ -53,11 +60,16 @@ def candles_service(mocker):
 
 
 @pytest.fixture
+def telegram_client(mocker):
+    return mocker.Mock(spec=TelegramClient)
+
+
+@pytest.fixture
 def make_engine(slack_client, candles_service, saxo_client, dynamodb_client):
-    def _make(workflows):
+    def _make(workflows, telegram_client=None):
         return WorkflowEngine(
             workflows,
-            slack_client,
+            NotificationService(slack_client, telegram_client, "42"),
             candles_service,
             saxo_client,
             dynamodb_client,
@@ -404,3 +416,189 @@ class TestWorkflowEngine:
             text="Workflow `Test` will trigger an order Buy for"
             " 1 FRA40.I at 11.5: last price 10.6",
         )
+
+
+NOON = datetime.datetime(2026, 12, 30, 12, tzinfo=PARIS)
+
+
+def _workflow(name="Test", id="wf-1", dry_run=False, index="ITP:xpar"):
+    return Workflow(
+        name=name,
+        index=index,
+        cfd="FRA40.I",
+        enable=True,
+        dry_run=dry_run,
+        id=id,
+        conditions=[
+            Condition(
+                indicator=Indicator(IndicatorType.MA50, UnitTime.H4),
+                close=Close(
+                    direction=WorkflowDirection.BELOW,
+                    ut=UnitTime.H1,
+                    spread=1.5,
+                ),
+                element=WorkflowElement.CLOSE,
+            )
+        ],
+        trigger=Trigger(
+            ut=UnitTime.H1,
+            signal=WorkflowSignal.BREAKOUT,
+            location=WorkflowLocation.LOWER,
+            order_direction=Direction.SELL,
+            quantity=9,
+        ),
+    )
+
+
+class TestTriggerHandling:
+
+    @pytest.fixture(autouse=True)
+    def triggering_market(self, mocker, candles_service):
+        candle = Candle(
+            close=10.6, lower=9, higher=10.5, open=8.5, ut=UnitTime.H1
+        )
+        candles_service.build_candles.side_effect = None
+        candles_service.build_candles.return_value = [candle]
+        mocker.patch("engines.workflows.mobile_average", return_value=12)
+        mocker.patch(
+            "services.notification_service._now_paris", return_value=NOON
+        )
+        clock = mocker.patch("engines.workflow_engine.datetime")
+        clock.UTC = datetime.UTC
+        clock.datetime.now.return_value = NOON
+
+    @staticmethod
+    def _silences(telegram_client):
+        return [
+            c.kwargs["silent"]
+            for c in telegram_client.send_message.call_args_list
+        ]
+
+    async def test_trigger_is_recorded_with_its_dry_run_flag(
+        self, make_engine, telegram_client, dynamodb_client, slack_client
+    ):
+        dynamodb_client.get_tradingview_link.side_effect = {
+            "ITP": "https://tv/itp"
+        }.get
+
+        await make_engine([_workflow(dry_run=True)], telegram_client).run()
+
+        recorded = dynamodb_client.record_workflow_order.call_args.kwargs
+        assert recorded["dry_run"] is True
+        text = telegram_client.send_message.call_args.args[1]
+        assert "dry run" in text
+        assert "https://tv/itp" in text
+        slack_client.chat_postMessage.assert_not_called()
+
+    async def test_trigger_is_recorded_before_it_is_notified(
+        self, make_engine, telegram_client, dynamodb_client
+    ):
+        steps = []
+        dynamodb_client.get_workflow_orders.side_effect = (
+            lambda _: steps.append("read") or []
+        )
+        dynamodb_client.record_workflow_order.side_effect = (
+            lambda **_: steps.append("record")
+        )
+        telegram_client.send_message.side_effect = (
+            lambda *_, **__: steps.append("notify")
+        )
+
+        await make_engine([_workflow()], telegram_client).run()
+
+        assert steps == ["read", "record", "notify"]
+
+    async def test_trigger_is_recorded_when_nobody_can_be_notified(
+        self, make_engine, telegram_client, dynamodb_client, slack_client
+    ):
+        telegram_client.send_message.side_effect = TelegramException("401")
+        slack_client.chat_postMessage.side_effect = RuntimeError("down")
+
+        await make_engine(
+            [_workflow(id="a"), _workflow(id="b")], telegram_client
+        ).run()
+
+        assert dynamodb_client.record_workflow_order.call_count == 2
+
+    @pytest.mark.parametrize("unrecordable", ["error", "id", "direction"])
+    async def test_unrecordable_trigger_is_still_notified_with_sound(
+        self, make_engine, telegram_client, dynamodb_client, unrecordable
+    ):
+        workflow = _workflow()
+        if unrecordable == "error":
+            dynamodb_client.record_workflow_order.side_effect = RuntimeError()
+        elif unrecordable == "id":
+            workflow.id = None
+        else:
+            workflow.trigger.order_direction = None
+
+        await make_engine([workflow], telegram_client).run()
+
+        assert self._silences(telegram_client) == [False]
+
+    async def test_repeat_is_silent(
+        self, make_engine, telegram_client, dynamodb_client
+    ):
+        dynamodb_client.get_workflow_orders.return_value = [
+            {"placed_at": int(NOON.replace(hour=8).timestamp())}
+        ]
+
+        await make_engine([_workflow()], telegram_client).run()
+
+        assert self._silences(telegram_client) == [True]
+
+    async def test_unreadable_history_and_link_leave_the_sound(
+        self, make_engine, telegram_client, dynamodb_client
+    ):
+        dynamodb_client.get_workflow_orders.side_effect = RuntimeError()
+        dynamodb_client.get_tradingview_link.side_effect = RuntimeError()
+
+        await make_engine([_workflow()], telegram_client).run()
+
+        assert self._silences(telegram_client) == [False]
+
+    async def test_second_trigger_of_a_run_is_silent_despite_a_stale_read(
+        self, make_engine, telegram_client
+    ):
+        await make_engine(
+            [_workflow(), _workflow(), _workflow(name="Other", id="wf-2")],
+            telegram_client,
+        ).run()
+
+        assert self._silences(telegram_client) == [False, True, False]
+
+    async def test_unknown_asset_does_not_stop_the_others(
+        self, make_engine, saxo_client, slack_client, dynamodb_client
+    ):
+        saxo_client.get_asset.side_effect = [
+            SaxoException("Stock FRA40.I doesn't exist"),
+            {"AssetType": AssetType.STOCK},
+        ]
+
+        await make_engine([_workflow(id="a"), _workflow(id="b")]).run()
+
+        assert [
+            c.kwargs["channel"]
+            for c in slack_client.chat_postMessage.call_args_list
+        ] == ["#workflows", "#workflows-stock"]
+        assert dynamodb_client.record_workflow_order.call_count == 2
+
+    async def test_unexpected_error_is_raised_after_the_other_workflows(
+        self, make_engine, candles_service, telegram_client
+    ):
+        candles = candles_service.build_candles.return_value
+        candles_service.build_candles.side_effect = [
+            candles,
+            IndexError("bad payload"),
+            candles,
+            candles,
+            candles,
+        ]
+
+        with pytest.raises(IndexError, match="bad payload"):
+            await make_engine(
+                [_workflow(name="Broken", id="a"), _workflow(id="b")],
+                telegram_client,
+            ).run()
+
+        assert telegram_client.send_message.call_count == 1

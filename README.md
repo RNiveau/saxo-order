@@ -40,6 +40,17 @@ The top bar of the web app lists the open positions of the Saxo derivatives (CFD
 
 Without a stop, the break-even creates one: paired as OCO with the single take-profit when there is one, otherwise standalone. A standalone stop is not cancelled when the position is closed by another order: cancel it manually.
 
+## Notifications
+
+Workflow triggers and the daily brief are sent to Telegram, and to Slack only when Telegram fails. Everything is silent between 22:00 and 07:00 Paris time. Configure it in `secrets.yml`:
+
+| Key | Meaning |
+|---|---|
+| `telegram_bot_token` | token of the bot |
+| `telegram_chat_id` | chat that receives the messages |
+
+Leave either one empty to keep these messages on Slack. Technical errors always go to Slack.
+
 ## Binance
 
 ### Available commands
