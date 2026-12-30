@@ -52,6 +52,26 @@ services:
     networks:
       - saxo-network
 
+  # The Telegram bot in its Lambda image, with the local runtime emulator.
+  # It reads the real tables. Kept out of `docker compose up` by its profile:
+  #
+  #   docker compose --profile bot up --build bot
+  #
+  # Without the two TELEGRAM_* variables it refuses or ignores every call.
+  bot:
+    profiles: ["bot"]
+    build:
+      context: .
+      dockerfile: Dockerfile.bot
+    ports:
+      - "127.0.0.1:9000:8080"
+    volumes:
+      - ~/.aws:/root/.aws:ro
+    environment:
+      - AWS_PROFILE=default
+      - TELEGRAM_WEBHOOK_SECRET
+      - TELEGRAM_TRADER_ID
+
   frontend:
     build:
       context: ./frontend

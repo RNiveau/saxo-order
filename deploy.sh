@@ -1,9 +1,21 @@
 #! /bin/bash
+set -euo pipefail
 
+registry=829357598265.dkr.ecr.eu-west-1.amazonaws.com
 date=$(date +%s)
-aws ecr get-login-password --region eu-west-1 | docker login --username AWS --password-stdin 829357598265.dkr.ecr.eu-west-1.amazonaws.com
-docker build --platform linux/amd64 -t 829357598265.dkr.ecr.eu-west-1.amazonaws.com/k-order:${date} . \
-&& docker push 829357598265.dkr.ecr.eu-west-1.amazonaws.com/k-order:${date} \
-&& echo New image is: 829357598265.dkr.ecr.eu-west-1.amazonaws.com/k-order:${date} \
-&& (cd pulumi && GODEBUG=asyncpreemptoff=1 pulumi config set image-tag ${date}) \
-&& (cd pulumi && GODEBUG=asyncpreemptoff=1 pulumi up)
+image=${registry}/k-order:${date}
+bot_image=${registry}/k-order:bot-${date}
+
+aws ecr get-login-password --region eu-west-1 | docker login --username AWS --password-stdin ${registry}
+
+# Lambda refuses the attestations that recent Docker versions add by default.
+docker build --platform linux/amd64 --provenance=false -t ${image} .
+docker build --platform linux/amd64 --provenance=false -f Dockerfile.bot -t ${bot_image} .
+docker push ${image}
+docker push ${bot_image}
+echo New images are: ${image} and ${bot_image}
+
+cd pulumi
+export GODEBUG=asyncpreemptoff=1
+pulumi config set image-tag ${date}
+pulumi up

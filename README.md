@@ -51,6 +51,55 @@ Workflow triggers and the daily brief are sent to Telegram, and to Slack only wh
 
 Leave either one empty to keep these messages on Slack. Technical errors always go to Slack.
 
+## Telegram bot
+
+The bot answers `/jour`, `/workflows` and `/alertes`, to the trader only and read-only. It runs in its own Lambda and image (`Dockerfile.bot`). See `specs/032-telegram-bot/spec.md`.
+
+### Set up
+
+1. In Telegram, send `/newbot` to [@BotFather](https://t.me/BotFather) and put the token in `secrets.yml` (`telegram_bot_token`).
+2. Send any message to the new bot, then read your user id (`message.from.id`). It is also the `telegram_chat_id` of the notifications. This only works while no webhook is registered:
+
+   ```bash
+   read -rs TOKEN && curl -s "https://api.telegram.org/bot${TOKEN}/getUpdates"; unset TOKEN
+   ```
+3. Generate a webhook secret with `openssl rand -hex 32` and keep it in a password manager.
+4. Set the Pulumi config. `Pulumi.prd.yaml` is public: always use `--secret` here, and let Pulumi prompt for the values.
+
+   ```bash
+   (
+     cd pulumi
+     pulumi config set --secret telegram-webhook-secret
+     pulumi config set --secret telegram-trader-id
+     pulumi config set --secret budget-email
+     pulumi config set budget-amount-usd 10
+   )
+   ```
+
+   Without the first two values the bot is not deployed, and without the last two the budget alert is not. The rest of the stack still is.
+5. Run `./deploy.sh`, then register the webhook. The secret is prompted for:
+
+   ```bash
+   poetry run k-order internal register-telegram-webhook --url "$(cd pulumi && pulumi stack output telegram_webhook_url)"
+   ```
+
+If the token leaks, revoke it in BotFather. If the commands stop answering, first check that [Telegram's IP ranges](https://core.telegram.org/bots/webhooks) still match `pulumi/bot.py`.
+
+### Local test
+
+The image runs locally, reads the real tables with the `default` AWS profile, and sends nothing to Telegram. Use a throwaway secret.
+
+```bash
+TELEGRAM_WEBHOOK_SECRET=local-secret TELEGRAM_TRADER_ID=42 docker compose --profile bot up --build bot
+
+curl -s http://127.0.0.1:9000/2015-03-31/functions/function/invocations -d '{
+  "headers": {"X-Telegram-Bot-Api-Secret-Token": "local-secret"},
+  "body": "{\"message\": {\"text\": \"/jour\", \"from\": {\"id\": 42}, \"chat\": {\"id\": 42, \"type\": \"private\"}}}"
+}'
+```
+
+A wrong secret gives a 403, another id an empty 200.
+
 ## Binance
 
 ### Available commands

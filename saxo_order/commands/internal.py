@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 
 import click
 from click.core import Context
@@ -11,16 +12,20 @@ from api.services.backtest.cache_migration import CacheMigration
 from client.aws_client import S3Client
 from client.client_helper import map_data_to_candles
 from client.saxo_client import SaxoClient
+from client.telegram_client import TelegramClient
 from engines.workflow_loader import load_workflows
 from model import AssetType, TradeLevel, UnitTime
 from saxo_order.async_utils import create_dynamodb_client, run_async
 from saxo_order.commands import catch_exception
 from utils.configuration import Configuration
-from utils.exception import SaxoException
+from utils.exception import SaxoException, TelegramException
 from utils.json_util import dumps_indicator
 from utils.logger import Logger
 
 logger = Logger.get_logger("internal")
+
+WEBHOOK_URL_PATTERN = re.compile(r"https://\S+/telegram")
+WEBHOOK_SECRET_PATTERN = re.compile(r"[A-Za-z0-9_-]{32,256}")
 
 
 @click.command
@@ -430,3 +435,31 @@ async def session_capabilities(ctx: Context, full_trading: bool):
         await client.set_trade_level(TradeLevel.FULL_TRADING_AND_CHAT)
         capabilities = await client.get_session_capabilities()
         print(f"Session capabilities after update: {json.dumps(capabilities)}")
+
+
+@click.command()
+@click.option(
+    "--url",
+    type=str,
+    required=True,
+    help="URL of the bot, given by the telegram_webhook_url Pulumi output",
+    prompt="What is the webhook URL ?",
+)
+@click.pass_context
+@catch_exception(handle=TelegramException)
+def register_telegram_webhook(ctx: Context, url: str):
+    """Make Telegram send the bot's messages to the deployed Lambda. The
+    secret is only prompted for, so that it never lands in the shell
+    history."""
+    if WEBHOOK_URL_PATTERN.fullmatch(url) is None:
+        raise click.BadParameter("must be https and end with /telegram")
+    secret = click.prompt("What is the webhook secret ?", hide_input=True)
+    if WEBHOOK_SECRET_PATTERN.fullmatch(secret) is None:
+        raise click.BadParameter(
+            "the secret must have 32 to 256 characters among A-Z a-z 0-9 _ -"
+        )
+    bot_token = Configuration(ctx.obj["config"]).telegram_bot_token
+    if bot_token is None:
+        raise TelegramException("telegram_bot_token is missing in secrets.yml")
+    TelegramClient(bot_token).set_webhook(url, secret)
+    print("Webhook registered")
