@@ -66,6 +66,23 @@ The codebase follows a layered architecture:
 - DO NOT add unnecessary inline comments explaining obvious code (e.g., "// Use unique account ID", "// Send enum key directly"). Keep code clean and self-documenting 
 - A saxo asset CAN be without country_code, DO NOT assume an asset without country code is a binance one
 
+## Spec Workflow
+
+Match the amount of specification to the risk of the change. Apply this to every change, and say which track you picked when you suggest the plan.
+
+| Track | When | What to write |
+|---|---|---|
+| Light | Bug fix, small addition | A short plan in the conversation, no spec file |
+| Standard | Medium feature, or a sensitive one whose decisions are already settled with the user | A single `specs/###-name/spec.md` of about one page: need, decisions, acceptance criteria |
+| Full | Real orders, money, security, or work spread over several sessions, with decisions still open | `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`, `/speckit.tasks` |
+
+- When hesitating between two tracks, pick the heavier one
+- Standard and Full: the spec goes in its own PR and is validated by the user BEFORE any code is written
+- `/speckit.clarify` can also be used on the Standard track as soon as a decision is unclear
+- `data-model.md`, `quickstart.md`, `/speckit.checklist` and `/speckit.analyze` are for large features only
+- The Standard track is written by hand: `/speckit.specify` and `/speckit.plan` generate more than one page
+- The constitution (`.specify/memory/constitution.md`) applies to every track. Any deviation must be written down with its reason and approved by the user
+
 ## Testing Guidelines
 
 When writing tests:
