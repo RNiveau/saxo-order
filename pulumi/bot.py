@@ -42,6 +42,12 @@ def _check_webhook_secret(secret: str) -> str:
     return secret
 
 
+def _check_trader_id(trader_id: str) -> str:
+    if re.fullmatch(r"[0-9]+", trader_id) is None:
+        raise pulumi.RunError("telegram-trader-id must be a number")
+    return trader_id
+
+
 def bot_lambda(
     repository_url: pulumi.Output[str],
     workflow_orders_table: aws.dynamodb.Table,
@@ -71,7 +77,7 @@ def bot_lambda(
                 ).apply(_check_webhook_secret),
                 "TELEGRAM_TRADER_ID": config.require_secret(
                     "telegram-trader-id"
-                ),
+                ).apply(_check_trader_id),
             }
         ),
         package_type="Image",
