@@ -91,3 +91,15 @@ def test_only_local_hosts_are_served(
     assert (
         client.get("/health", headers={"Host": host}).status_code == expected
     )
+
+
+def test_a_second_foreign_origin_is_not_ignored(client: TestClient) -> None:
+    response = client.post(
+        "/health",
+        headers=[
+            ("Origin", "http://localhost:5173"),
+            ("Origin", "https://evil.example"),
+        ],
+    )
+
+    assert response.status_code == 403
