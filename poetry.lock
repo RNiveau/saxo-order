@@ -309,14 +309,14 @@ files = [
 
 [[package]]
 name = "anthropic"
-version = "0.117.1"
+version = "0.120.0"
 description = "The official Python library for the anthropic API"
 optional = false
 python-versions = ">=3.9"
 groups = ["main"]
 files = [
-    {file = "anthropic-0.117.1-py3-none-any.whl", hash = "sha256:7ab79e2c33c3dbde54c5800c4d535821e1c6d80bdf7de83ae1c0328bae563b76"},
-    {file = "anthropic-0.117.1.tar.gz", hash = "sha256:e015a2d5b99fdf0aecac246e24ddb40d7bf93f9fe5b198771fab1559fb0101b9"},
+    {file = "anthropic-0.120.0-py3-none-any.whl", hash = "sha256:591bd531563ec7b63a1e138f5c11f14cb94edda99623b349c2ce2ece8e08b8a5"},
+    {file = "anthropic-0.120.0.tar.gz", hash = "sha256:6ba6007dc9b00365b20f6101a6618f5196ac1ceef81512e4b5cc0e7436d4975d"},
 ]
 
 [package.dependencies]
@@ -5028,4 +5028,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.12"
-content-hash = "e65d00c0de8ec809eca88b6a2ca178f92cecb24c9d17ac86e94a7a83314e6d2c"
+content-hash = "85b15de89a05e9e53c7dfed769c4e8e10ef0919158112593a902fc2b94c0b291"
