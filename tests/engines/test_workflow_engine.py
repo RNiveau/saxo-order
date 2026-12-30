@@ -422,11 +422,17 @@ class TestWorkflowEngine:
 NOON = datetime.datetime(2026, 12, 30, 12, tzinfo=PARIS)
 
 
-def _workflow(name="Test", id="wf-1", dry_run=False, index="ITP:xpar"):
+def _workflow(
+    name="Test",
+    id="wf-1",
+    dry_run=False,
+    index="ITP:xpar",
+    cfd="FRA40.I",
+):
     return Workflow(
         name=name,
         index=index,
-        cfd="FRA40.I",
+        cfd=cfd,
         enable=True,
         dry_run=dry_run,
         id=id,
@@ -451,7 +457,7 @@ def _workflow(name="Test", id="wf-1", dry_run=False, index="ITP:xpar"):
     )
 
 
-class TestTriggerHandling:
+class TriggeringMarket:
 
     @pytest.fixture(autouse=True)
     def triggering_market(self, mocker, candles_service):
@@ -464,6 +470,9 @@ class TestTriggerHandling:
         mocker.patch(
             "services.notification_service._now_paris", return_value=NOON
         )
+
+
+class TestTriggerHandling(TriggeringMarket):
 
     @staticmethod
     def _silences(telegram_client):
@@ -634,3 +643,102 @@ class TestTriggerHandling:
         assert dynamodb_client.record_workflow_order.call_count == 1
         assert "Second: ReadTimeout" in str(e.value)
         assert "Third" not in str(e.value)
+
+
+class TestOnlyOpenMarkets(TriggeringMarket):
+
+    @pytest.fixture
+    def now(self, mocker, candles_service):
+        def _set(moment, quoted_at=None):
+            mocker.patch(
+                "engines.workflow_engine.get_date_utc0",
+                return_value=moment.astimezone(datetime.UTC),
+            )
+            quoted_at = quoted_at or moment
+            candles_service.get_latest_candle.return_value = Candle(
+                close=10.6,
+                lower=9,
+                higher=10.5,
+                open=8.5,
+                ut=UnitTime.D,
+                date=quoted_at.astimezone(datetime.UTC).replace(tzinfo=None),
+            )
+
+        return _set
+
+    async def test_closed_market_is_neither_recorded_nor_notified(
+        self, make_engine, telegram_client, dynamodb_client, now
+    ):
+        now(NOON.replace(hour=18, minute=31))
+
+        await make_engine([_workflow()], telegram_client).run(
+            only_open_markets=True
+        )
+
+        telegram_client.send_message.assert_not_called()
+        dynamodb_client.record_workflow_order.assert_not_called()
+
+    async def test_each_workflow_follows_its_own_market(
+        self, make_engine, telegram_client, now
+    ):
+        now(NOON.replace(hour=20))
+
+        await make_engine(
+            [
+                _workflow(name="Paris", id="a", cfd="ITP:xpar"),
+                _workflow(name="Nasdaq", id="b", cfd="GOOG:xnas"),
+            ],
+            telegram_client,
+        ).run(only_open_markets=True)
+
+        sent = telegram_client.send_message.call_args_list
+        assert len(sent) == 1
+        assert "Nasdaq" in sent[0].args[1]
+
+    async def test_open_market_triggers(
+        self, make_engine, telegram_client, dynamodb_client, now
+    ):
+        now(NOON)
+
+        await make_engine([_workflow()], telegram_client).run(
+            only_open_markets=True
+        )
+
+        assert telegram_client.send_message.call_count == 1
+        assert dynamodb_client.record_workflow_order.call_count == 1
+
+    async def test_holiday_is_neither_recorded_nor_notified(
+        self, make_engine, telegram_client, dynamodb_client, now
+    ):
+        now(
+            datetime.datetime(2027, 1, 1, 12, tzinfo=PARIS),
+            quoted_at=datetime.datetime(2026, 12, 31, 14, tzinfo=PARIS),
+        )
+
+        await make_engine([_workflow()], telegram_client).run(
+            only_open_markets=True
+        )
+
+        telegram_client.send_message.assert_not_called()
+        dynamodb_client.record_workflow_order.assert_not_called()
+
+    async def test_unreadable_quote_keeps_the_trigger(
+        self, make_engine, telegram_client, candles_service, now
+    ):
+        now(NOON)
+        candles_service.get_latest_candle.side_effect = SaxoException("down")
+
+        await make_engine([_workflow()], telegram_client).run(
+            only_open_markets=True
+        )
+
+        assert telegram_client.send_message.call_count == 1
+
+    async def test_manual_run_ignores_the_market_hours(
+        self, make_engine, telegram_client, now
+    ):
+        now(NOON.replace(hour=23))
+
+        await make_engine([_workflow()], telegram_client).run()
+
+        assert telegram_client.send_message.call_count == 1

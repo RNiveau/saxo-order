@@ -117,7 +117,10 @@ def asset(ctx: Context, code: str, country_code: str, force_from_disk: str):
 
 
 async def execute_workflow(
-    config: str, force_from_disk: bool = False, select_workflow: bool = False
+    config: str,
+    force_from_disk: bool = False,
+    select_workflow: bool = False,
+    only_open_markets: bool = False,
 ) -> None:
     configuration = Configuration(config)
 
@@ -148,4 +151,4 @@ async def execute_workflow(
             saxo_client=saxo_client,
             dynamodb_client=dynamodb_client,
         )
-        await engine.run()
+        await engine.run(only_open_markets=only_open_markets)

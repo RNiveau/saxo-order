@@ -1,5 +1,6 @@
 import datetime
 from typing import List
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -9,6 +10,7 @@ from utils.helper import (
     build_daily_candles_from_h1,
     build_h4_candles_from_h1,
     build_weekly_candles_from_daily,
+    has_fresh_candles,
     last_session_close,
     market_in_utc,
     market_name_from_symbol,
@@ -1626,3 +1628,37 @@ class TestHelper:
 )
 def test_market_name_from_symbol(symbol, expected):
     assert market_name_from_symbol(symbol) is expected
+
+
+@pytest.mark.parametrize(
+    "market, paris_time, expected",
+    [
+        (EUMarket(), "2026-12-30 00:04", False),
+        (EUMarket(), "2026-12-30 09:01", False),
+        (EUMarket(), "2026-12-30 09:31", True),
+        (EUMarket(), "2026-12-30 17:31", True),
+        (EUMarket(), "2026-12-30 18:01", True),
+        (EUMarket(), "2026-12-30 18:31", False),
+        (EUMarket(), "2026-07-15 09:31", True),
+        (EUMarket(), "2026-07-15 18:31", False),
+        (EUMarket(), "2027-01-02 11:01", False),
+        (USMarket(), "2026-12-30 15:31", False),
+        (USMarket(), "2026-12-30 16:01", True),
+        (USMarket(), "2026-12-30 22:31", True),
+        (USMarket(), "2026-12-30 23:01", False),
+        (USMarket(), "2026-12-31 00:04", False),
+        # The United States change to summer time before Europe does.
+        (USMarket(), "2026-03-16 15:01", True),
+        (USMarket(), "2026-03-16 22:01", False),
+    ],
+)
+def test_has_fresh_candles(
+    market: Market, paris_time: str, expected: bool
+) -> None:
+    local = datetime.datetime.fromisoformat(paris_time).replace(
+        tzinfo=ZoneInfo("Europe/Paris")
+    )
+    in_utc = local.astimezone(datetime.UTC)
+
+    assert has_fresh_candles(market, in_utc) is expected
+    assert has_fresh_candles(market, in_utc.replace(tzinfo=None)) is expected

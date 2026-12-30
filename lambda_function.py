@@ -26,7 +26,11 @@ def handler(event, _):
             case "alerting":
                 asyncio.run(run_alerting(os.getenv("SAXO_CONFIG")))
             case "workflows":
-                asyncio.run(execute_workflow(os.getenv("SAXO_CONFIG")))
+                asyncio.run(
+                    execute_workflow(
+                        os.getenv("SAXO_CONFIG"), only_open_markets=True
+                    )
+                )
             case "snapshot":
                 asyncio.run(execute_snapshot(os.getenv("SAXO_CONFIG")))
             case _:

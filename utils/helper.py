@@ -5,6 +5,12 @@ from zoneinfo import ZoneInfo
 from model import Candle, Market, MarketName, UnitTime
 from utils.logger import Logger
 
+# Candles are built from 30-minute bars: the first one of the day exists half
+# an hour after the open, and the last one is final half an hour after the
+# close. The extra minutes absorb a late scheduled run.
+FIRST_CANDLE_DELAY = datetime.timedelta(minutes=30)
+LAST_CANDLE_DELAY = datetime.timedelta(minutes=45)
+
 US_EXCHANGE_SUFFIXES = (":xnys", ":xnas", ":xase")
 
 
@@ -83,6 +89,35 @@ def market_in_utc(market: Market, reference: datetime.datetime) -> Market:
         h4_blocks=market.h4_blocks,
         timezone="UTC",
         end_minute=market.end_minute,
+    )
+
+
+def has_fresh_candles(market: Market, reference: datetime.datetime) -> bool:
+    """Whether a run at ``reference`` can see a new candle of the day.
+
+    Outside this window the candle builders fall back to the previous
+    session. Holidays are not known here: they look like any weekday.
+
+    Args:
+        market: Market whose session hours are exchange-local.
+        reference: Moment of the run. Naive values are treated as UTC.
+    """
+    if reference.tzinfo is None:
+        reference = reference.replace(tzinfo=datetime.UTC)
+    local = reference.astimezone(ZoneInfo(market.timezone))
+    if local.weekday() >= 5:
+        return False
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    session_open = midnight.replace(
+        hour=market.open_hour, minute=market.open_minutes
+    )
+    session_close = midnight.replace(
+        hour=market.close_hour
+    ) + datetime.timedelta(minutes=market.end_minute)
+    return (
+        session_open + FIRST_CANDLE_DELAY
+        <= local
+        <= session_close + LAST_CANDLE_DELAY
     )
 
 

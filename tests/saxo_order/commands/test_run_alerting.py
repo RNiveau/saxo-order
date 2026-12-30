@@ -226,3 +226,12 @@ def test_crashed_scan_is_notified_once_and_reported_in_errors(
     slack.chat_postMessage.assert_called_once_with(
         channel="#errors", text="Command alerting fails:\n```boom```"
     )
+
+
+def test_scheduled_workflows_only_run_on_open_markets(mocker) -> None:
+    execute = mocker.patch.object(lambda_function, "execute_workflow")
+
+    assert lambda_function.handler({"command": "workflows"}, None) == {
+        "result": "ok"
+    }
+    assert execute.call_args.kwargs["only_open_markets"] is True
