@@ -163,6 +163,7 @@ class AlertDigest:
     triaged_assets: List[TriagedAsset]
     model: str
     fallback_used: bool = False
+    full_scan: bool = True
 
 
 @dataclass

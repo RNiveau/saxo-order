@@ -3,13 +3,13 @@ import logging
 
 import click
 from click.core import Context
-from slack_sdk import WebClient
 
 from client.saxo_client import SaxoClient
 from engines.workflow_engine import WorkflowEngine
 from engines.workflow_loader import load_workflows
 from saxo_order.async_utils import create_dynamodb_client
 from saxo_order.commands import catch_exception
+from saxo_order.notifications import create_notification_service
 from services.candles_service import CandlesService
 from utils.configuration import Configuration
 from utils.exception import SaxoException
@@ -143,7 +143,7 @@ async def execute_workflow(
 
         engine = WorkflowEngine(
             workflows=workflows,
-            slack_client=WebClient(token=configuration.slack_token),
+            notification_service=create_notification_service(configuration),
             candles_service=candles_service,
             saxo_client=saxo_client,
             dynamodb_client=dynamodb_client,

@@ -4,6 +4,7 @@ import os
 from slack_sdk import WebClient
 
 from client.saxo_auth_client import SaxoAuthClient
+from model.enum import SlackChannel
 from saxo_order.commands.alerting import run_alerting
 from saxo_order.commands.snapshot import execute_snapshot
 from saxo_order.commands.workflow import execute_workflow
@@ -36,7 +37,7 @@ def handler(event, _):
         configuration = Configuration(os.getenv("SAXO_CONFIG"))
         slack_client = WebClient(token=configuration.slack_token)
         slack_client.chat_postMessage(
-            channel="#errors",
+            channel=SlackChannel.ERRORS.value,
             text=f"Command {event.get('command')} fails:\n```{e}```",
         )
         return {"result": "ko", "message": "can't refresh the token"}

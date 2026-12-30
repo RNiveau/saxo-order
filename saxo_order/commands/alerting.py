@@ -8,13 +8,13 @@ from typing import Awaitable, Callable, Dict, List, Optional, Tuple, TypeVar
 
 import click
 from click.core import Context
-from slack_sdk import WebClient
 
 from client.anthropic_client import AnthropicClient
 from client.aws_client import DynamoDBClient
 from client.saxo_client import SaxoClient
 from model import (
     Alert,
+    AlertDigest,
     AlertType,
     AssetType,
     Candle,
@@ -23,13 +23,15 @@ from model import (
 )
 from saxo_order.async_utils import create_dynamodb_client
 from saxo_order.commands import catch_exception
+from saxo_order.notifications import create_notification_service
 from services import candle_source, detection_service, indicator_service
 from services.alert_triage_service import (
     TriageAgent,
     current_run_date,
-    format_slack_digest,
 )
 from services.indicator_service import COMBO_SETTINGS
+from services.notification_formatter import format_brief_message, high_assets
+from services.notification_service import NotificationService
 from services.workflow_trigger_service import collect_todays_triggers
 from utils.configuration import Configuration
 from utils.exception import SaxoException
@@ -501,171 +503,222 @@ async def run_detection_for_asset(
 async def run_alerting(
     config: str, assets: Optional[List[Dict]] = None
 ) -> None:
+    """Scan every followed stock, or only the given assets.
 
+    Only the full scan notifies: a manual one prints its brief.
+    """
     configuration = Configuration(config)
-    slack_client = WebClient(token=configuration.slack_token)
+    notification_service = create_notification_service(configuration)
+    full_scan = assets is None
+    scan_completed = False
 
-    async with (
-        SaxoClient(configuration) as saxo_client,
-        create_dynamodb_client() as dynamodb_client,
-    ):
-        if assets is None:
-            # Fetch French stocks from API with fallback to JSON
-            try:
-                start_time = time.time()
-                french_stocks = await fetch_french_stocks(saxo_client)
-                fetch_duration = time.time() - start_time
-                logger.info(f"API fetch completed in {fetch_duration:.2f}s")
-            except Exception as e:
-                logger.error(f"Failed to fetch French stocks from API: {e}")
-                # Fallback to JSON
-                try:
-                    with open("stocks.json") as f:
-                        french_stocks = json.load(f)
-                    logger.info(
-                        f"Loaded {len(french_stocks)} stocks from stocks.json "
-                        "(fallback)"
-                    )
-                    # Notify error channel
-                    slack_client.chat_postMessage(
-                        channel="#errors",
-                        text=(
-                            "Alert system failed to fetch French stocks "
-                            f"from API. Using fallback to stocks.json. "
-                            f"Error: {str(e)}"
-                        ),
-                    )
-                except FileNotFoundError:
-                    logger.error("stocks.json file not found, cannot proceed")
-                    raise click.Abort()
-
-            # Load followup stocks (non-French, manual additions)
-            try:
-                with open("followup-stocks.json") as f:
-                    followup_stocks = json.load(f)
-                logger.debug("Followup stocks file loaded")
-            except FileNotFoundError:
-                logger.warning(
-                    "followup-stocks.json not found, "
-                    "using only French stocks"
-                )
-                followup_stocks = []
-
-            # Combine API stocks + followup stocks
-            all_stocks = french_stocks + followup_stocks
-
-            # Deduplicate by code (API takes precedence)
-            seen = set()
-            unique_stocks = []
-            for stock in all_stocks:
-                if stock["code"] not in seen:
-                    unique_stocks.append(stock)
-                    seen.add(stock["code"])
-
-            logger.info(
-                f"Processing {len(unique_stocks)} total stocks "
-                f"({len(french_stocks)} French + "
-                f"{len(followup_stocks)} followup)"
+    try:
+        async with (
+            SaxoClient(configuration) as saxo_client,
+            create_dynamodb_client() as dynamodb_client,
+        ):
+            await _scan(
+                configuration,
+                saxo_client,
+                dynamodb_client,
+                notification_service,
+                assets,
             )
+            scan_completed = True
+    except Exception:
+        if full_scan and not scan_completed:
+            notification_service.notify_no_brief("the scan crashed.")
+        raise
 
-            assets = unique_stocks
 
-        # Filter out excluded assets
-        excluded_asset_ids = await dynamodb_client.get_excluded_assets()
-        logger.info(f"Excluded assets: {excluded_asset_ids}")
-
-        original_count = len(assets)
-
-        # Filter assets by constructing full asset_id for exclusion check
-        filtered_assets = []
-        for asset in assets:
-            # Parse asset code to separate asset_code and country_code
-            parsed_asset_code, parsed_country_code = _parse_asset_code(
-                asset["code"]
-            )
-            # Prefer explicit country_code from asset dict, fallback to parsed
-            final_country_code = (
-                asset.get("country_code") or parsed_country_code
-            )
-
-            # Construct full asset_id for exclusion check
-            asset_id = (
-                f"{parsed_asset_code}:{final_country_code}"
-                if final_country_code
-                else parsed_asset_code
-            )
-
-            if asset_id not in excluded_asset_ids:
-                filtered_assets.append(asset)
-
-        assets = filtered_assets
-        filtered_count = original_count - len(assets)
-
-        logger.info(f"Assets after exclusion filtering: {len(assets)}")
-        logger.info(f"Filtered out {filtered_count} excluded assets")
-
-        if len(assets) == 0:
-            logger.warning(
-                "All assets are excluded. No alerts will be generated."
-            )
-            slack_client.chat_postMessage(
-                channel="#stock",
-                text="No alerts for today (all assets excluded).",
-            )
-            return
-
-        all_alerts: List[Alert] = []
-        for asset in assets:
-            logger.debug(f"scan {asset['name']}")
-
-            # Parse asset code to separate asset_code and country_code
-            parsed_asset_code, parsed_country_code = _parse_asset_code(
-                asset["code"]
-            )
-            # Prefer explicit country_code from asset dict, fallback to parsed
-            final_country_code = (
-                asset.get("country_code") or parsed_country_code
-            )
-
-            # Call extracted detection function
-            asset_alerts = await run_detection_for_asset(
-                asset_code=parsed_asset_code,
-                country_code=final_country_code,
-                exchange="saxo",
-                asset_description=asset["name"],
-                saxo_uic=asset.get("saxo_uic"),
-                saxo_client=saxo_client,
-                dynamodb_client=dynamodb_client,
-            )
-            all_alerts.extend(asset_alerts)
-
+async def _scan(
+    configuration: Configuration,
+    saxo_client: SaxoClient,
+    dynamodb_client: DynamoDBClient,
+    notification_service: NotificationService,
+    assets: Optional[List[Dict]],
+) -> None:
+    full_scan = assets is None
+    if assets is None:
+        # Fetch French stocks from API with fallback to JSON
         try:
-            triage_agent = TriageAgent(
-                AnthropicClient(configuration),
-                configuration.triage_slope_threshold,
-            )
-            run_date = current_run_date()
-            triggers = await collect_todays_triggers(
-                dynamodb_client, run_date, all_alerts
-            )
-            digest = triage_agent.synthesize(
-                all_alerts, triggers, run_date=run_date
-            )
-            try:
-                await dynamodb_client.store_alert_digest(digest)
-            except Exception as e:
-                logger.error(f"Failed to persist alert digest: {e}")
-            logger.info(
-                f"Triage digest for {digest.run_date}: {digest.counts} "
-                f"(fallback={digest.fallback_used})"
-            )
-            if len(digest.triaged_assets) > 0 or len(assets) > 1:
-                slack_client.chat_postMessage(
-                    channel="#stock",
-                    text=format_slack_digest(digest, configuration.app_url),
-                )
+            start_time = time.time()
+            french_stocks = await fetch_french_stocks(saxo_client)
+            fetch_duration = time.time() - start_time
+            logger.info(f"API fetch completed in {fetch_duration:.2f}s")
         except Exception as e:
-            logger.error(f"Triage step failed: {e}")
+            logger.error(f"Failed to fetch French stocks from API: {e}")
+            # Fallback to JSON
+            try:
+                with open("stocks.json") as f:
+                    french_stocks = json.load(f)
+                logger.info(
+                    f"Loaded {len(french_stocks)} stocks from stocks.json "
+                    "(fallback)"
+                )
+                # Notify error channel
+                notification_service.report_error(
+                    "Alert system failed to fetch French stocks "
+                    f"from API. Using fallback to stocks.json. "
+                    f"Error: {str(e)}"
+                )
+            except FileNotFoundError:
+                logger.error("stocks.json file not found, cannot proceed")
+                raise click.Abort()
+
+        # Load followup stocks (non-French, manual additions)
+        try:
+            with open("followup-stocks.json") as f:
+                followup_stocks = json.load(f)
+            logger.debug("Followup stocks file loaded")
+        except FileNotFoundError:
+            logger.warning(
+                "followup-stocks.json not found, using only French stocks"
+            )
+            followup_stocks = []
+
+        # Combine API stocks + followup stocks
+        all_stocks = french_stocks + followup_stocks
+
+        # Deduplicate by code (API takes precedence)
+        seen = set()
+        unique_stocks = []
+        for stock in all_stocks:
+            if stock["code"] not in seen:
+                unique_stocks.append(stock)
+                seen.add(stock["code"])
+
+        logger.info(
+            f"Processing {len(unique_stocks)} total stocks "
+            f"({len(french_stocks)} French + "
+            f"{len(followup_stocks)} followup)"
+        )
+
+        assets = unique_stocks
+
+    # Filter out excluded assets
+    excluded_asset_ids = await dynamodb_client.get_excluded_assets()
+    logger.info(f"Excluded assets: {excluded_asset_ids}")
+
+    original_count = len(assets)
+
+    # Filter assets by constructing full asset_id for exclusion check
+    filtered_assets = []
+    for asset in assets:
+        # Parse asset code to separate asset_code and country_code
+        parsed_asset_code, parsed_country_code = _parse_asset_code(
+            asset["code"]
+        )
+        # Prefer explicit country_code from asset dict, fallback to parsed
+        final_country_code = asset.get("country_code") or parsed_country_code
+
+        # Construct full asset_id for exclusion check
+        asset_id = (
+            f"{parsed_asset_code}:{final_country_code}"
+            if final_country_code
+            else parsed_asset_code
+        )
+
+        if asset_id not in excluded_asset_ids:
+            filtered_assets.append(asset)
+
+    assets = filtered_assets
+    filtered_count = original_count - len(assets)
+
+    logger.info(f"Assets after exclusion filtering: {len(assets)}")
+    logger.info(f"Filtered out {filtered_count} excluded assets")
+
+    if len(assets) == 0:
+        logger.warning("All assets are excluded. No alerts will be generated.")
+        message = "No alerts for today (all assets excluded)."
+        if full_scan:
+            notification_service.notify_no_alerts(message)
+        else:
+            print(message)
+        return
+
+    all_alerts: List[Alert] = []
+    for asset in assets:
+        logger.debug(f"scan {asset['name']}")
+
+        # Parse asset code to separate asset_code and country_code
+        parsed_asset_code, parsed_country_code = _parse_asset_code(
+            asset["code"]
+        )
+        # Prefer explicit country_code from asset dict, fallback to parsed
+        final_country_code = asset.get("country_code") or parsed_country_code
+
+        # Call extracted detection function
+        asset_alerts = await run_detection_for_asset(
+            asset_code=parsed_asset_code,
+            country_code=final_country_code,
+            exchange="saxo",
+            asset_description=asset["name"],
+            saxo_uic=asset.get("saxo_uic"),
+            saxo_client=saxo_client,
+            dynamodb_client=dynamodb_client,
+        )
+        all_alerts.extend(asset_alerts)
+
+    digest = await _triage(
+        configuration, dynamodb_client, all_alerts, full_scan
+    )
+    if digest is None:
+        if full_scan:
+            notification_service.notify_no_brief("the triage failed.")
+        else:
+            print("No brief: the triage failed.")
+        return
+
+    tradingview_links = await _get_tradingview_links(dynamodb_client, digest)
+    if full_scan:
+        notification_service.notify_brief(digest, tradingview_links)
+    else:
+        print(format_brief_message(digest, tradingview_links))
+
+
+async def _triage(
+    configuration: Configuration,
+    dynamodb_client: DynamoDBClient,
+    alerts: List[Alert],
+    full_scan: bool,
+) -> Optional[AlertDigest]:
+    try:
+        triage_agent = TriageAgent(
+            AnthropicClient(configuration),
+            configuration.triage_slope_threshold,
+        )
+        run_date = current_run_date()
+        triggers = await collect_todays_triggers(
+            dynamodb_client, run_date, alerts
+        )
+        digest = triage_agent.synthesize(alerts, triggers, run_date=run_date)
+    except Exception as e:
+        logger.error(f"Triage step failed: {e}")
+        return None
+
+    digest.full_scan = full_scan
+    try:
+        await dynamodb_client.store_alert_digest(digest)
+    except Exception as e:
+        logger.error(f"Failed to persist alert digest: {e}")
+    logger.info(
+        f"Triage digest for {digest.run_date}: {digest.counts} "
+        f"(fallback={digest.fallback_used})"
+    )
+    return digest
+
+
+async def _get_tradingview_links(
+    dynamodb_client: DynamoDBClient, digest: AlertDigest
+) -> Dict[str, str]:
+    if not high_assets(digest):
+        return {}
+    try:
+        return await dynamodb_client.get_all_tradingview_links()
+    except Exception as e:
+        logger.warning(f"Failed to fetch the TradingView links: {e}")
+        return {}
 
 
 def _run_double_inside_bar(

@@ -36,3 +36,7 @@ class BreakEvenInProgress(Exception):
 
 class BreakEvenRejected(Exception):
     pass
+
+
+class TelegramException(Exception):
+    pass

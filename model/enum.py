@@ -174,6 +174,13 @@ class Conviction(EnumWithGetValue):
     NOISE = "noise"
 
 
+class SlackChannel(EnumWithGetValue):
+    STOCK = "#stock"
+    WORKFLOWS = "#workflows"
+    WORKFLOWS_STOCK = "#workflows-stock"
+    ERRORS = "#errors"
+
+
 class ExitReason(EnumWithGetValue):
     STOP_LOSS = "stop_loss"
     BREAK_EVEN = "break_even"
