@@ -1,6 +1,6 @@
 # Telegram Alerts and Read-Only Bot
 
-**Created**: 2026-12-30 | **Status**: Draft | **Track**: Standard (single page)
+**Created**: 2026-12-30 | **Status**: Decisions settled, awaiting merge | **Track**: Standard (single page)
 
 ## Need
 
@@ -27,8 +27,8 @@ Sent by the existing Lambdas, outbound calls only.
 - `telegram_bot_token` and `telegram_chat_id` live in `secrets.yml`. If they are missing, Slack behaves as today.
 - Each trigger is recorded before it is notified (today it is the reverse). A failure of Telegram, Slack or both is logged and never stops the scan, the remaining workflows or the recording. The Telegram call times out after 5 seconds.
 
-- **To confirm by the trader**: everything is silent between 22:00 and 07:00 Paris time. Workflows run every 30 minutes from 05:01 to 23:31 UTC, so until 00:31 (winter) or 01:31 (summer) in Paris.
-- **To confirm by the trader**: a manual single-asset scan prints its brief in the terminal and notifies neither Telegram nor Slack (today it posts to Slack when it finds something).
+- Everything is silent between 22:00 and 07:00 Paris time. Workflows run every 30 minutes from 05:01 to 23:31 UTC, so until 00:31 (winter) or 01:31 (summer) in Paris.
+- A manual single-asset scan prints its brief in the terminal and notifies neither Telegram nor Slack (today it posts to Slack when it finds something).
 
 ## Delivery 2: Commands
 
@@ -70,7 +70,7 @@ After the sender check, a caught error returns 200 with "service unavailable" an
 
 The image is based on the AWS Lambda Python image, which includes a local runtime emulator. The bot can be run on the PC, bound to `127.0.0.1`, and called with sample Telegram events, without deploying or registering a webhook. This covers the secret, the sender check and the answers, but not API Gateway (IP filter, throttling) nor the IAM role.
 
-## Constitution deviation (to approve)
+## Constitution deviation (approved 2026-12-30)
 
 **Principle I** (DynamoDB access through `client/`): the bot has its own minimal reader, so that the exposed image carries neither the full client, which can write to every table, nor its dependencies. Criterion 8 guards against drift. Enum values come from `model/enum.py`, copied into the image rather than retyped.
 
