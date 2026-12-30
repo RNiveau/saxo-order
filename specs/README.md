@@ -21,7 +21,11 @@ specs/
 
 ### New Features (Forward Process)
 
-For new features, follow the spec-first workflow:
+Not every change needs the full workflow. The tracks (Light, Standard, Full) and when to use them are defined in the "Spec Workflow" section of `CLAUDE.md`:
+
+- **Light**: no spec directory
+- **Standard**: a single one-page `spec.md`, written by hand
+- **Full**: the steps below
 
 1. **Create Specification**: Use `/speckit.specify "feature description"`
    - Generates `spec.md` with user stories and requirements
@@ -117,7 +121,7 @@ All features must comply with the project constitution (`.specify/memory/constit
 - ✅ Safe deployment practices (Pulumi, Docker, conventional commits)
 - ✅ Domain model integrity (proper data structures)
 
-The `plan.md` for each feature must include a "Constitution Check" section.
+The `plan.md` of a Full track feature must include a "Constitution Check" section. On the Standard track, `spec.md` lists any deviation and its reason.
 
 ## Priority Guide
 
