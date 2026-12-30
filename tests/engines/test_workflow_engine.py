@@ -2,6 +2,7 @@ import datetime
 import logging
 from unittest.mock import AsyncMock, call
 
+import httpx
 import pytest
 
 from client.saxo_client import SaxoClient
@@ -463,9 +464,6 @@ class TestTriggerHandling:
         mocker.patch(
             "services.notification_service._now_paris", return_value=NOON
         )
-        clock = mocker.patch("engines.workflow_engine.datetime")
-        clock.UTC = datetime.UTC
-        clock.datetime.now.return_value = NOON
 
     @staticmethod
     def _silences(telegram_client):
@@ -557,16 +555,6 @@ class TestTriggerHandling:
 
         assert self._silences(telegram_client) == [False]
 
-    async def test_second_trigger_of_a_run_is_silent_despite_a_stale_read(
-        self, make_engine, telegram_client
-    ):
-        await make_engine(
-            [_workflow(), _workflow(), _workflow(name="Other", id="wf-2")],
-            telegram_client,
-        ).run()
-
-        assert self._silences(telegram_client) == [False, True, False]
-
     async def test_unknown_asset_does_not_stop_the_others(
         self, make_engine, saxo_client, slack_client, dynamodb_client
     ):
@@ -595,10 +583,54 @@ class TestTriggerHandling:
             candles,
         ]
 
-        with pytest.raises(IndexError, match="bad payload"):
+        with pytest.raises(
+            SaxoException, match="Broken: IndexError: bad payload"
+        ):
             await make_engine(
                 [_workflow(name="Broken", id="a"), _workflow(id="b")],
                 telegram_client,
             ).run()
 
         assert telegram_client.send_message.call_count == 1
+
+    async def test_every_failing_workflow_is_named(
+        self, make_engine, candles_service
+    ):
+        candles_service.build_candles.side_effect = KeyError("close")
+
+        with pytest.raises(SaxoException) as error:
+            await make_engine(
+                [_workflow(name="A", id="a"), _workflow(name="B", id="b")]
+            ).run()
+
+        assert "A: KeyError" in str(error.value)
+        assert "B: KeyError" in str(error.value)
+
+    async def test_unreachable_saxo_stops_the_run_but_keeps_earlier_triggers(
+        self, make_engine, candles_service, telegram_client, dynamodb_client
+    ):
+        candles = candles_service.build_candles.return_value
+        calls = []
+
+        async def build_candles(*args, **kwargs):
+            calls.append(args)
+            if telegram_client.send_message.called:
+                raise httpx.ReadTimeout("timed out")
+            return candles
+
+        candles_service.build_candles.side_effect = build_candles
+
+        with pytest.raises(SaxoException, match="Saxo is unreachable") as e:
+            await make_engine(
+                [
+                    _workflow(name="First", id="a"),
+                    _workflow(name="Second", id="b"),
+                    _workflow(name="Third", id="c"),
+                ],
+                telegram_client,
+            ).run()
+
+        assert telegram_client.send_message.call_count == 1
+        assert dynamodb_client.record_workflow_order.call_count == 1
+        assert "Second: ReadTimeout" in str(e.value)
+        assert "Third" not in str(e.value)

@@ -177,16 +177,16 @@ def test_oversized_brief_then_drops_the_lowest_ranked_high() -> None:
     assert telegram_length(message) <= 4096
     assert "10 high, 1 watch, 0 filtered" in message
     assert "fallback ranking" in message
-    assert "4. H4 SA" in message
-    assert "H5 SA" not in message
-    assert "High: 6 not shown" in message
+    assert "6. H6 SA" in message
+    assert "H7 SA" not in message
+    assert "High: 4 not shown" in message
     assert "Watch: 1 not shown" in message
 
 
 def test_a_brief_whose_only_asset_does_not_fit_keeps_its_header() -> None:
     digest = _digest([_asset("H", Conviction.HIGH, 1, "r" * 5000)])
 
-    assert format_brief_message(digest, {}) == (
+    assert format_brief_message(digest, {}, limit=200) == (
         "📊 Daily brief (2026-12-30): 1 high, 0 watch, 0 filtered\n\n"
         "High: 1 not shown"
     )
@@ -204,3 +204,18 @@ def test_truncate_keeps_a_message_at_the_limit() -> None:
     text = "😀" * 2048
 
     assert truncate(text) == text
+
+
+def test_one_long_rationale_does_not_hide_the_other_high_assets() -> None:
+    digest = _digest(
+        [
+            _asset("AAA", Conviction.HIGH, 1, "x" * 4200),
+            _asset("BBB", Conviction.HIGH, 2, "short"),
+        ]
+    )
+
+    message = format_brief_message(digest, {})
+
+    assert "AAA SA (AAA)" in message
+    assert "BBB SA (BBB)" in message
+    assert "not shown" not in message

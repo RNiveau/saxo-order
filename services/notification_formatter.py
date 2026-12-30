@@ -4,6 +4,7 @@ from client.telegram_client import MAX_MESSAGE_LENGTH
 from model import AlertDigest, Conviction, Order, TriagedAsset, Workflow
 
 ELLIPSIS = "…"
+MAX_RATIONALE_LENGTH = 600
 
 
 def telegram_length(text: str) -> int:
@@ -118,7 +119,7 @@ def _render_high_asset(
     if asset.patterns:
         lines.append(f"Patterns: {', '.join(p.value for p in asset.patterns)}")
     if asset.rationale:
-        lines.append(asset.rationale)
+        lines.append(truncate(asset.rationale, MAX_RATIONALE_LENGTH))
     link = tradingview_links.get(asset.asset_code) or tradingview_links.get(
         f"{asset.asset_code}:{asset.country_code}"
     )

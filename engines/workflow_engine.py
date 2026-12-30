@@ -1,6 +1,7 @@
-import datetime
 import logging
-from typing import Dict, List, Optional
+from typing import List, Optional
+
+import httpx
 
 from client.aws_client import DynamoDBClient
 from client.saxo_client import SaxoClient
@@ -62,13 +63,15 @@ class WorkflowEngine:
         self.dynamodb_client = dynamodb_client
 
     async def run(self) -> None:
-        """Evaluate every workflow, then record and notify the triggers.
+        """Evaluate every workflow and notify its trigger straight away.
 
-        An unexpected error on one workflow is raised only once the others
-        are handled, so that it is still reported by the caller.
+        Unexpected errors are raised together once the other workflows are
+        handled, so that the caller reports them. When Saxo is unreachable
+        the run stops: each call takes minutes to fail, and Lambda would kill
+        the run before anything is reported.
         """
-        triggers = []
-        unexpected_errors: List[Exception] = []
+        failures: List[str] = []
+        first_error: Optional[Exception] = None
         for workflow in self.workflows:
             if not workflow.enable or (
                 workflow.end_date is not None
@@ -79,34 +82,25 @@ class WorkflowEngine:
             self.logger.info(f"Run workflow {workflow.name}")
             try:
                 result = await self._evaluate(workflow)
+                if result is not None:
+                    await self._handle_trigger(workflow, *result)
             except SaxoException as e:
                 self.logger.warning(f"Skipping workflow {workflow.name}: {e}")
-                continue
             except Exception as e:
                 self.logger.error(
                     f"Workflow {workflow.name} failed unexpectedly: {e}",
                     exc_info=e,
                 )
-                unexpected_errors.append(e)
-                continue
-            if result is not None:
-                triggers.append((workflow, *result))
+                failures.append(f"{workflow.name}: {type(e).__name__}: {e}")
+                first_error = first_error or e
+                if isinstance(e, httpx.TransportError):
+                    failures.append(
+                        "Saxo is unreachable, the next workflows did not run"
+                    )
+                    break
 
-        recorded: Dict[str, List[int]] = {}
-        for workflow, close_candle, order in triggers:
-            try:
-                await self._handle_trigger(
-                    workflow, close_candle, order, recorded
-                )
-            except Exception as e:
-                self.logger.error(
-                    f"Trigger of {workflow.name} failed unexpectedly: {e}",
-                    exc_info=e,
-                )
-                unexpected_errors.append(e)
-
-        if unexpected_errors:
-            raise unexpected_errors[0]
+        if first_error is not None:
+            raise SaxoException("\n".join(failures)) from first_error
 
     async def _evaluate(
         self, workflow: Workflow
@@ -152,10 +146,7 @@ class WorkflowEngine:
         workflow: Workflow,
         close_candle: Candle,
         order: Order,
-        recorded: Dict[str, List[int]],
     ) -> None:
-        """recorded: triggers this run has already recorded, by workflow id.
-        DynamoDB reads are eventually consistent and may miss them."""
         self.logger.debug(
             f"Workflow {workflow.name} triggered: {order.direction} "
             f"{order.quantity} {order.code} at {order.price}, last price "
@@ -163,17 +154,7 @@ class WorkflowEngine:
         )
         asset_type = await self._get_asset_type(order.code)
         previous_triggers = await self._get_previous_triggers(workflow)
-        if workflow.id is not None:
-            previous_triggers += recorded.get(workflow.id, [])
-        if (
-            await self._record_trigger(
-                workflow, close_candle, order, asset_type
-            )
-            and workflow.id is not None
-        ):
-            recorded.setdefault(workflow.id, []).append(
-                int(datetime.datetime.now(datetime.UTC).timestamp())
-            )
+        await self._record_trigger(workflow, close_candle, order, asset_type)
         self.notification_service.notify_workflow(
             workflow=workflow,
             order=order,
@@ -211,15 +192,15 @@ class WorkflowEngine:
         close_candle: Candle,
         order: Order,
         asset_type: Optional[str],
-    ) -> bool:
+    ) -> None:
         if order.direction is None or order.type is None:
             self.logger.error(
                 f"Order for {workflow.name} missing direction or type"
             )
-            return False
+            return
         if workflow.id is None:
             self.logger.error(f"Workflow {workflow.name} missing id")
-            return False
+            return
         try:
             await self.dynamodb_client.record_workflow_order(
                 workflow_id=workflow.id,
@@ -240,9 +221,8 @@ class WorkflowEngine:
             self.logger.error(
                 f"Failed to track order for {workflow.name}: {e}"
             )
-            return False
+            return
         self.logger.info(f"Recorded order for workflow {workflow.name}")
-        return True
 
     async def _get_tradingview_url(self, workflow: Workflow) -> Optional[str]:
         try:

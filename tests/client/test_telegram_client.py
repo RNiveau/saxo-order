@@ -27,7 +27,7 @@ def test_send_message_payload(post: MagicMock) -> None:
     assert payload["text"] == "hello"
     assert payload["disable_notification"] is True
     assert "parse_mode" not in payload
-    assert post.call_args.kwargs["timeout"] == 5
+    assert sum(post.call_args.kwargs["timeout"]) == 5
 
 
 @patch("client.telegram_client.requests.post")

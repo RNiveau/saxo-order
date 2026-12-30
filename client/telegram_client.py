@@ -7,7 +7,7 @@ from utils.logger import Logger
 
 API_URL = "https://api.telegram.org"
 MAX_MESSAGE_LENGTH = 4096
-TIMEOUT_SECONDS = 5
+CONNECT_AND_READ_TIMEOUT_SECONDS = (2, 3)
 
 
 class TelegramClient:
@@ -45,7 +45,7 @@ class TelegramClient:
             response = requests.post(
                 f"{API_URL}/bot{self._bot_token}/{method}",
                 json=payload,
-                timeout=TIMEOUT_SECONDS,
+                timeout=CONNECT_AND_READ_TIMEOUT_SECONDS,
             )
         except requests.RequestException as e:
             raise TelegramException(

@@ -136,6 +136,10 @@ class NotificationService:
             )
         except Exception as e:
             self.logger.error(f"Slack message to {channel} failed: {e}")
+            if channel != SlackChannel.ERRORS:
+                self.report_error(
+                    f"Slack message to {channel.value} failed: {e}\n{text}"
+                )
 
     def _is_night(self, now: datetime.datetime) -> bool:
         return not DAY_START <= now.time() < NIGHT_START

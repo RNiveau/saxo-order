@@ -281,3 +281,20 @@ def test_errors_only_go_to_slack(service, slack, telegram) -> None:
     slack.chat_postMessage.assert_called_once_with(
         channel="#errors", text="boom"
     )
+
+
+def test_failing_slack_channel_is_reported_in_errors(
+    slack_only_service, slack
+) -> None:
+    def post(channel: str, text: str) -> None:
+        if channel != "#errors":
+            raise RuntimeError("channel_not_found")
+
+    slack.chat_postMessage.side_effect = post
+
+    notify_workflow(slack_only_service)
+
+    report = slack.chat_postMessage.call_args.kwargs
+    assert report["channel"] == "#errors"
+    assert "channel_not_found" in report["text"]
+    assert "will trigger an order" in report["text"]
