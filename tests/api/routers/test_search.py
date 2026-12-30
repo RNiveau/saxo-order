@@ -15,7 +15,7 @@ from model.asset import Asset
 from model.enum import Exchange
 from utils.exception import SaxoException
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture(autouse=True)
