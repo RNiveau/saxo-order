@@ -69,7 +69,7 @@ After the sender check, a caught error returns 200 with "service unavailable" an
 
 ### Local test
 
-The image is based on the AWS Lambda Python image, which includes a local runtime emulator. The bot can be run on the PC, bound to `127.0.0.1`, and called with sample API Gateway events wrapping Telegram updates, without deploying or registering a webhook. Commands read a DynamoDB Local container filled with sample items, so no AWS credentials are needed; the endpoint and the test secret are passed at `docker run`, never built into the image. This covers the secret, the sender check and the answers, but not API Gateway (IP filter, throttling) nor the IAM role.
+The image is based on the AWS Lambda Python image, which includes a local runtime emulator. The bot can be run on the PC, bound to `127.0.0.1`, and called with sample API Gateway events wrapping Telegram updates, without deploying or registering a webhook. Like the local API, it reads the real tables through a `docker-compose.yml` service that mounts `~/.aws` read-only and sets `AWS_PROFILE`. Neither the credentials nor the test secret are built into the image. The local profile has more rights than the bot's role, but the bot code only reads. This covers the secret, the sender check and the answers, but not API Gateway (IP filter, throttling) nor the IAM role.
 
 ## Constitution deviation (approved 2026-12-30)
 
@@ -85,5 +85,5 @@ The image is based on the AWS Lambda Python image, which includes a local runtim
 6. A call from outside Telegram's ranges is refused before reaching the Lambda. A wrong secret gives 403. Another Telegram user gets no answer.
 7. The bot image contains neither `secrets.yml` nor any token, and the bot role is denied access to S3 and to DynamoDB writes.
 8. A test builds stored items with the existing DynamoDB client and reads them with the bot, so that the two formats cannot drift apart.
-9. The image runs on the PC and answers sample events for the three commands, a wrong secret and another user.
+9. The image runs on the PC and answers the three commands with the real data, and handles sample events with a wrong secret and another user.
 10. Tests cover: sound on the first trigger after 07:00, including after a night trigger; silence at night and on a repeat; a trigger that cannot be recorded but is still notified; an oversized brief cut in the stated order; a dry-run trigger marked as such; a manual single-asset scan that notifies nobody.
