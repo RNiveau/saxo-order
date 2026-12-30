@@ -838,6 +838,7 @@ class DynamoDBClient(AwsClient):
         asset_type: Optional[str] = None,
         trigger_close: Optional[float] = None,
         execution_context: Optional[str] = None,
+        dry_run: bool = False,
     ) -> Dict[str, Any]:
         now = datetime.datetime.now(datetime.timezone.utc)
         placed_at = int(now.timestamp())
@@ -853,6 +854,7 @@ class DynamoDBClient(AwsClient):
             "order_quantity": order_quantity,
             "order_direction": order_direction,
             "order_type": order_type,
+            "dry_run": dry_run,
             "ttl": ttl,
         }
 
@@ -960,6 +962,7 @@ class DynamoDBClient(AwsClient):
                 for asset in digest.triaged_assets
             ],
             "fallback_used": digest.fallback_used,
+            "full_scan": digest.full_scan,
             "model": digest.model,
         }
         item = self._convert_floats_to_decimal(item)

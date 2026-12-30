@@ -158,6 +158,15 @@ class Configuration:
         return self.secrets["slack_token"]
 
     @property
+    def telegram_bot_token(self) -> Optional[str]:
+        return self.secrets.get("telegram_bot_token") or None
+
+    @property
+    def telegram_chat_id(self) -> Optional[str]:
+        chat_id = self.secrets.get("telegram_chat_id")
+        return str(chat_id) if chat_id else None
+
+    @property
     def anthropic_api_key(self) -> str:
         return self.secrets["anthropic_api_key"]
 
