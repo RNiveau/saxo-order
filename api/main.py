@@ -4,9 +4,11 @@ import aioboto3
 from botocore.config import Config
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 
 from api.dependencies import build_saxo_client, get_configuration
+from api.middleware import ForeignOriginMiddleware
 from api.routers import (
     alert_digest,
     alerting,
@@ -74,19 +76,27 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Configure CORS for local UI access
+ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:5173",
+    # The interactive documentation, served by the API itself
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+
+# The last middleware added is the first to see the request
+app.add_middleware(ForeignOriginMiddleware, allowed_origins=ALLOWED_ORIGINS)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
 @app.exception_handler(DynamoDBOperationError)

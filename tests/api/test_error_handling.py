@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from api.main import app
 from client.aws_client import DynamoDBOperationError
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 class TestDynamoDBErrorHandler:

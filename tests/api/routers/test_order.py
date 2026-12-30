@@ -11,7 +11,7 @@ from api.dependencies import (
 from api.main import app
 from client.saxo_client import SaxoClient
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture(autouse=True)

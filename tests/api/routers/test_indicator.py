@@ -15,7 +15,7 @@ from model import Candle, UnitTime
 from services.candles_service import CandlesService
 from utils.exception import SaxoException
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture

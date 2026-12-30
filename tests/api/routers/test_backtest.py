@@ -20,7 +20,7 @@ from model import (
 )
 from model.enum import DayStatus, ExitReason
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 def _b9h_definition() -> BacktestDefinition:

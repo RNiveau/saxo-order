@@ -8,7 +8,7 @@ from api.main import app
 from api.routers.trade_republic import get_trade_republic_service
 from api.services.trade_republic_service import TradeRepublicService
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 FIXTURE_PATH = (
     Path(__file__).parent.parent.parent

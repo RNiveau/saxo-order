@@ -15,7 +15,7 @@ from api.services.ouinex_report_service import OuinexReportService
 from api.services.report_service import LongTermSheetError, ReportService
 from model import Direction, ReportOrder
 
-client = TestClient(app)
+client = TestClient(app, base_url="http://localhost")
 
 
 @pytest.fixture(autouse=True)
