@@ -22,6 +22,8 @@ from utils.logger import Logger
 # absorb public holidays without needing an exchange calendar.
 HOLIDAY_BUFFER_DAYS = 2
 
+HALF_HOUR = datetime.timedelta(minutes=30)
+
 
 class CandlesService:
 
@@ -221,6 +223,14 @@ class CandlesService:
             if open_hour_ok and close_hour_ok and minutes_ok:
                 if i + 1 < len(data):
                     last = map_data_to_candle(data[i], ut)
+                    hour_start = data[i]["Time"] - HALF_HOUR
+                    if data[i + 1]["Time"] != hour_start:
+                        # No trade in the first half hour: the next bar
+                        # belongs to an earlier candle, even to another day.
+                        last.date = hour_start
+                        candles.append(last)
+                        i += 1
+                        continue
                     first = map_data_to_candle(data[i + 1], ut)
                     last.open = first.open
                     last.date = first.date

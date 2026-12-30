@@ -1,5 +1,7 @@
+import datetime
 import logging
 from typing import List, Optional
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -36,13 +38,23 @@ from model import (
 from services.candles_service import CandlesService
 from services.notification_service import NotificationService
 from utils.exception import SaxoException
-from utils.helper import get_date_utc0, market_name_from_symbol
+from utils.helper import (
+    as_utc,
+    get_date_utc0,
+    has_fresh_candles,
+    market_name_from_symbol,
+)
 from utils.logger import Logger
 
 MA_CANDLES_BUFFER = 5
 MA7_CANDLES = MA7Workflow.period + MA_CANDLES_BUFFER
 MA50_CANDLES = MA50Workflow.period + MA_CANDLES_BUFFER
 MA200_CANDLES = MA200Workflow.period + MA_CANDLES_BUFFER
+
+
+# Runs are 30 minutes apart and Saxo may delay quotes by 15 minutes: a price
+# older than this was already seen by an earlier run.
+MAX_QUOTE_AGE = datetime.timedelta(hours=1)
 
 
 class WorkflowEngine:
@@ -62,14 +74,18 @@ class WorkflowEngine:
         self.saxo_client = saxo_client
         self.dynamodb_client = dynamodb_client
 
-    async def run(self) -> None:
+    async def run(self, only_open_markets: bool = False) -> None:
         """Evaluate every workflow and notify its trigger straight away.
+
+        With only_open_markets, a workflow whose market is closed is skipped:
+        it would fire again on the last candle of the previous session.
 
         Unexpected errors are raised together once the other workflows are
         handled, so that the caller reports them. When Saxo is unreachable
         the run stops: each call takes minutes to fail, and Lambda would kill
         the run before anything is reported.
         """
+        started_at = get_date_utc0()
         failures: List[str] = []
         first_error: Optional[Exception] = None
         for workflow in self.workflows:
@@ -79,11 +95,23 @@ class WorkflowEngine:
             ):
                 self.logger.info(f"Workflow {workflow.name} will not run")
                 continue
+            if only_open_markets and not has_fresh_candles(
+                self._get_market(workflow), started_at
+            ):
+                self.logger.info(f"Market closed, skip {workflow.name}")
+                continue
             self.logger.info(f"Run workflow {workflow.name}")
             try:
                 result = await self._evaluate(workflow)
-                if result is not None:
-                    await self._handle_trigger(workflow, *result)
+                if result is None:
+                    continue
+                close_candle, order = result
+                if only_open_markets and await self._is_stale(
+                    workflow, close_candle, started_at
+                ):
+                    self.logger.info(f"Stale trigger, skip {workflow.name}")
+                    continue
+                await self._handle_trigger(workflow, close_candle, order)
             except SaxoException as e:
                 self.logger.warning(f"Skipping workflow {workflow.name}: {e}")
             except Exception as e:
@@ -162,6 +190,32 @@ class WorkflowEngine:
             asset_type=asset_type,
             tradingview_url=await self._get_tradingview_url(workflow),
             previous_triggers=previous_triggers,
+        )
+
+    async def _is_stale(
+        self, workflow: Workflow, close_candle: Candle, now: datetime.datetime
+    ) -> bool:
+        """Whether the trigger comes from a market that no longer moves.
+
+        An H1 candle of an earlier day means that today's first one does not
+        exist yet. No recent quote means a holiday or a half day. When the
+        last quote cannot be read, the trigger is kept: a needless message is
+        better than a missed one.
+        """
+        if close_candle.ut == UnitTime.H1 and close_candle.date is not None:
+            timezone = ZoneInfo(self._get_market(workflow).timezone)
+            candle_day = as_utc(close_candle.date).astimezone(timezone).date()
+            if candle_day != now.astimezone(timezone).date():
+                return True
+        try:
+            quote = await self.candles_service.get_latest_candle(workflow.cfd)
+        except Exception as e:
+            self.logger.error(
+                f"Can't get the last quote of {workflow.cfd}: {e}"
+            )
+            return False
+        return (
+            quote.date is not None and now - as_utc(quote.date) > MAX_QUOTE_AGE
         )
 
     async def _get_asset_type(self, code: str) -> Optional[str]:
