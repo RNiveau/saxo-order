@@ -1544,7 +1544,7 @@ class TestHelper:
     @pytest.mark.parametrize(
         "market_factory, reference, expected",
         [
-            # 2024-06-21 is a Friday; EU summer session is 07:00-15:00 UTC.
+            # 2024-06-21 is a Friday; EU summer session is 07:00-15:30 UTC.
             # During session -> reference is returned unchanged.
             (
                 EUMarket,
@@ -1555,43 +1555,43 @@ class TestHelper:
             (
                 EUMarket,
                 datetime.datetime(2024, 6, 21, 19, 56, tzinfo=datetime.UTC),
-                datetime.datetime(2024, 6, 21, 15, 0, tzinfo=datetime.UTC),
+                datetime.datetime(2024, 6, 21, 15, 30, tzinfo=datetime.UTC),
             ),
             # Before the open -> previous trading day's close.
             (
                 EUMarket,
                 datetime.datetime(2024, 6, 21, 6, 0, tzinfo=datetime.UTC),
-                datetime.datetime(2024, 6, 20, 15, 0, tzinfo=datetime.UTC),
+                datetime.datetime(2024, 6, 20, 15, 30, tzinfo=datetime.UTC),
             ),
             # Saturday -> Friday's close.
             (
                 EUMarket,
                 datetime.datetime(2024, 6, 22, 12, 0, tzinfo=datetime.UTC),
-                datetime.datetime(2024, 6, 21, 15, 0, tzinfo=datetime.UTC),
+                datetime.datetime(2024, 6, 21, 15, 30, tzinfo=datetime.UTC),
             ),
             # Sunday -> Friday's close.
             (
                 EUMarket,
                 datetime.datetime(2024, 6, 23, 12, 0, tzinfo=datetime.UTC),
-                datetime.datetime(2024, 6, 21, 15, 0, tzinfo=datetime.UTC),
+                datetime.datetime(2024, 6, 21, 15, 30, tzinfo=datetime.UTC),
             ),
             # Monday pre-open -> Friday's close (weekend skipped).
             (
                 EUMarket,
                 datetime.datetime(2024, 6, 24, 5, 0, tzinfo=datetime.UTC),
-                datetime.datetime(2024, 6, 21, 15, 0, tzinfo=datetime.UTC),
+                datetime.datetime(2024, 6, 21, 15, 30, tzinfo=datetime.UTC),
             ),
-            # Winter DST: EU close lands at 16:00 UTC (2024-01-15 is Monday).
+            # Winter DST: EU close lands at 16:30 UTC (2024-01-15 is Monday).
             (
                 EUMarket,
                 datetime.datetime(2024, 1, 15, 19, 0, tzinfo=datetime.UTC),
-                datetime.datetime(2024, 1, 15, 16, 0, tzinfo=datetime.UTC),
+                datetime.datetime(2024, 1, 15, 16, 30, tzinfo=datetime.UTC),
             ),
-            # US summer session closes at 19:00 UTC.
+            # US summer session closes at 20:00 UTC.
             (
                 USMarket,
                 datetime.datetime(2024, 6, 21, 22, 0, tzinfo=datetime.UTC),
-                datetime.datetime(2024, 6, 21, 19, 0, tzinfo=datetime.UTC),
+                datetime.datetime(2024, 6, 21, 20, 0, tzinfo=datetime.UTC),
             ),
         ],
     )
@@ -1609,7 +1609,7 @@ class TestHelper:
             datetime.datetime(2024, 6, 21, 19, 56), EUMarket()
         )
         assert anchor == datetime.datetime(
-            2024, 6, 21, 15, 0, tzinfo=datetime.UTC
+            2024, 6, 21, 15, 30, tzinfo=datetime.UTC
         )
         assert anchor.tzinfo is not None
 

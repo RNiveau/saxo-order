@@ -39,6 +39,7 @@ from services.candles_service import CandlesService
 from services.notification_service import NotificationService
 from utils.exception import SaxoException
 from utils.helper import (
+    as_utc,
     get_date_utc0,
     has_fresh_candles,
     market_name_from_symbol,
@@ -49,6 +50,11 @@ MA_CANDLES_BUFFER = 5
 MA7_CANDLES = MA7Workflow.period + MA_CANDLES_BUFFER
 MA50_CANDLES = MA50Workflow.period + MA_CANDLES_BUFFER
 MA200_CANDLES = MA200Workflow.period + MA_CANDLES_BUFFER
+
+
+# Runs are 30 minutes apart and Saxo may delay quotes by 15 minutes: a price
+# older than this was already seen by an earlier run.
+MAX_QUOTE_AGE = datetime.timedelta(hours=1)
 
 
 class WorkflowEngine:
@@ -99,12 +105,13 @@ class WorkflowEngine:
                 result = await self._evaluate(workflow)
                 if result is None:
                     continue
-                if only_open_markets and not await self._has_traded_today(
-                    workflow, started_at
+                close_candle, order = result
+                if only_open_markets and await self._is_stale(
+                    workflow, close_candle, started_at
                 ):
-                    self.logger.info(f"Holiday, ignore {workflow.name}")
+                    self.logger.info(f"Stale trigger, skip {workflow.name}")
                     continue
-                await self._handle_trigger(workflow, *result)
+                await self._handle_trigger(workflow, close_candle, order)
             except SaxoException as e:
                 self.logger.warning(f"Skipping workflow {workflow.name}: {e}")
             except Exception as e:
@@ -185,27 +192,30 @@ class WorkflowEngine:
             previous_triggers=previous_triggers,
         )
 
-    async def _has_traded_today(
-        self, workflow: Workflow, now: datetime.datetime
+    async def _is_stale(
+        self, workflow: Workflow, close_candle: Candle, now: datetime.datetime
     ) -> bool:
-        """False on a market holiday. When the last quote cannot be read, the
-        trigger is kept: a needless message is better than a missed one."""
+        """Whether the trigger comes from a market that no longer moves.
+
+        An H1 candle of an earlier day means that today's first one does not
+        exist yet. No recent quote means a holiday or a half day. When the
+        last quote cannot be read, the trigger is kept: a needless message is
+        better than a missed one.
+        """
+        if close_candle.ut == UnitTime.H1 and close_candle.date is not None:
+            timezone = ZoneInfo(self._get_market(workflow).timezone)
+            candle_day = as_utc(close_candle.date).astimezone(timezone).date()
+            if candle_day != now.astimezone(timezone).date():
+                return True
         try:
             quote = await self.candles_service.get_latest_candle(workflow.cfd)
         except Exception as e:
             self.logger.error(
                 f"Can't get the last quote of {workflow.cfd}: {e}"
             )
-            return True
-        if quote.date is None:
-            return True
-        quoted_at = quote.date
-        if quoted_at.tzinfo is None:
-            quoted_at = quoted_at.replace(tzinfo=datetime.UTC)
-        timezone = ZoneInfo(self._get_market(workflow).timezone)
+            return False
         return (
-            quoted_at.astimezone(timezone).date()
-            == now.astimezone(timezone).date()
+            quote.date is not None and now - as_utc(quote.date) > MAX_QUOTE_AGE
         )
 
     async def _get_asset_type(self, code: str) -> Optional[str]:

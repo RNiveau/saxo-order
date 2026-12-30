@@ -722,6 +722,21 @@ class TestOnlyOpenMarkets(TriggeringMarket):
         telegram_client.send_message.assert_not_called()
         dynamodb_client.record_workflow_order.assert_not_called()
 
+    @pytest.mark.parametrize("minute, notified", [(1, 1), (31, 0)])
+    async def test_half_day_stops_an_hour_after_the_last_quote(
+        self, make_engine, telegram_client, now, minute, notified
+    ):
+        now(
+            datetime.datetime(2026, 12, 31, 15, minute, tzinfo=PARIS),
+            quoted_at=datetime.datetime(2026, 12, 31, 14, 5, tzinfo=PARIS),
+        )
+
+        await make_engine([_workflow()], telegram_client).run(
+            only_open_markets=True
+        )
+
+        assert telegram_client.send_message.call_count == notified
+
     async def test_unreadable_quote_keeps_the_trigger(
         self, make_engine, telegram_client, candles_service, now
     ):

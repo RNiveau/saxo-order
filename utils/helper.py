@@ -6,8 +6,8 @@ from model import Candle, Market, MarketName, UnitTime
 from utils.logger import Logger
 
 # Candles are built from 30-minute bars: the first one of the day exists half
-# an hour after the open, and the last one is final half an hour after the
-# close. The extra minutes absorb a late scheduled run.
+# an hour after the open, and the bar holding the closing auction is final
+# half an hour after the close. The extra minutes absorb a late scheduled run.
 FIRST_CANDLE_DELAY = datetime.timedelta(minutes=30)
 LAST_CANDLE_DELAY = datetime.timedelta(minutes=45)
 
@@ -92,6 +92,14 @@ def market_in_utc(market: Market, reference: datetime.datetime) -> Market:
     )
 
 
+def as_utc(date: datetime.datetime) -> datetime.datetime:
+    """The same instant in UTC. Naive values are treated as UTC, as Saxo's
+    are."""
+    if date.tzinfo is None:
+        return date.replace(tzinfo=datetime.UTC)
+    return date.astimezone(datetime.UTC)
+
+
 def has_fresh_candles(market: Market, reference: datetime.datetime) -> bool:
     """Whether a run at ``reference`` can see a new candle of the day.
 
@@ -102,9 +110,7 @@ def has_fresh_candles(market: Market, reference: datetime.datetime) -> bool:
         market: Market whose session hours are exchange-local.
         reference: Moment of the run. Naive values are treated as UTC.
     """
-    if reference.tzinfo is None:
-        reference = reference.replace(tzinfo=datetime.UTC)
-    local = reference.astimezone(ZoneInfo(market.timezone))
+    local = as_utc(reference).astimezone(ZoneInfo(market.timezone))
     if local.weekday() >= 5:
         return False
     midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -143,9 +149,7 @@ def last_session_close(
         Weekends are skipped; holidays are not (an anchor on a closed day
         still works because ``UpTo`` returns the previous existing bars).
     """
-    if reference.tzinfo is None:
-        reference = reference.replace(tzinfo=datetime.UTC)
-    reference = reference.astimezone(datetime.UTC)
+    reference = as_utc(reference)
 
     for offset in range(0, 8):
         day = (reference - datetime.timedelta(days=offset)).date()
@@ -168,9 +172,8 @@ def last_session_close(
             day.month,
             day.day,
             utc_market.close_hour,
-            0,
             tzinfo=datetime.UTC,
-        )
+        ) + datetime.timedelta(minutes=market.end_minute)
         if offset == 0:
             if reference < open_dt:
                 continue  # today's session has not opened yet

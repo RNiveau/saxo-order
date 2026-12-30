@@ -397,7 +397,7 @@ class TestCandlesService:
             return_value=[{"Time": datetime.datetime(2024, 6, 21, 3, 0)}],
         )
         candles_service = CandlesService(saxo_client)
-        # Friday 19:56 UTC, after the 15:00 UTC EU summer close.
+        # Friday 19:56 UTC, after the 15:30 UTC EU summer close.
         await candles_service.build_candles(
             "code",
             UnitTime.H1,
@@ -409,7 +409,7 @@ class TestCandlesService:
         )
         kwargs = saxo_client.get_historical_data.call_args.kwargs
         assert kwargs["date"] == datetime.datetime(
-            2024, 6, 21, 15, 0, tzinfo=datetime.timezone.utc
+            2024, 6, 21, 15, 30, tzinfo=datetime.timezone.utc
         )
 
 
