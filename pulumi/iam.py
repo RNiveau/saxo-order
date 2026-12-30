@@ -223,7 +223,6 @@ def logs_reader_role(
                             "logs:DescribeLogGroups",
                             "logs:DescribeQueryDefinitions",
                             "logs:GetQueryResults",
-                            "logs:ListAnomalies",
                             "logs:ListLogAnomalyDetectors",
                             "logs:StopQuery",
                         ],
