@@ -1,0 +1,14 @@
+FROM public.ecr.aws/lambda/python:3.12
+
+# This image is reachable from the internet: copy its files one by one, never
+# a whole folder, so that no secret can end up in it.
+# model/__init__.py is left out on purpose: it imports the whole package.
+COPY model/enum.py ${LAMBDA_TASK_ROOT}/model/enum.py
+COPY model/enum_with_get_value.py ${LAMBDA_TASK_ROOT}/model/enum_with_get_value.py
+COPY telegram_bot/__init__.py ${LAMBDA_TASK_ROOT}/telegram_bot/__init__.py
+COPY telegram_bot/commands.py ${LAMBDA_TASK_ROOT}/telegram_bot/commands.py
+COPY telegram_bot/handler.py ${LAMBDA_TASK_ROOT}/telegram_bot/handler.py
+COPY telegram_bot/messages.py ${LAMBDA_TASK_ROOT}/telegram_bot/messages.py
+COPY telegram_bot/reader.py ${LAMBDA_TASK_ROOT}/telegram_bot/reader.py
+
+CMD [ "telegram_bot.handler.handler" ]

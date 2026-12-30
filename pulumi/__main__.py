@@ -1,3 +1,4 @@
+import bot
 import dynamodb
 import ecr
 import iam
@@ -120,6 +121,13 @@ pulumi.Output.all(
     )
 )
 
+telegram_bot_lambda = bot.bot_lambda(
+    ecr_repository.repository_url, workflow_orders_table, alert_digests_table
+)
+telegram_webhook_url = bot.bot_api(telegram_bot_lambda)
+bot.budget_alert()
+
+pulumi.export("telegram_webhook_url", telegram_webhook_url)
 pulumi.export("refresh_token_lambda_arn", refresh_token_lambda.arn)
 pulumi.export("alerting_lambda_arn", alerting_lambda.arn)
 pulumi.export("lambda_role_arn", lambda_role.arn)
