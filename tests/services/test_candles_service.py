@@ -413,6 +413,50 @@ class TestCandlesService:
         )
 
 
+class TestMissingFirstHalfHour:
+    @staticmethod
+    def _bar(day: int, hour: int, minute: int, price: float) -> dict:
+        return {
+            "Time": datetime.datetime(2026, 6, day, hour, minute),
+            "Open": price - 1,
+            "High": price + 2,
+            "Low": price - 2,
+            "Close": price,
+        }
+
+    async def test_candle_is_not_mixed_with_the_day_before(
+        self, mocker, make_saxo_client
+    ):
+        saxo_client = make_saxo_client(CFD_INDEX_ASSET)
+        mocker.patch.object(
+            saxo_client,
+            "get_historical_data",
+            return_value=[
+                self._bar(3, 7, 30, 200),
+                self._bar(2, 15, 30, 102),
+                self._bar(2, 15, 0, 100),
+                self._bar(2, 14, 30, 91),
+                self._bar(2, 14, 0, 90),
+            ],
+        )
+
+        candles = await CandlesService(saxo_client).build_candles(
+            "ITP:xpar",
+            UnitTime.H1,
+            EUMarket(),
+            3,
+            datetime.datetime(2026, 6, 3, 8, 1, tzinfo=datetime.UTC),
+        )
+
+        assert [
+            (c.date, c.open, c.close, c.lower, c.higher) for c in candles
+        ] == [
+            (datetime.datetime(2026, 6, 3, 7, 0), 199, 200, 198, 202),
+            (datetime.datetime(2026, 6, 2, 15, 0), 99, 102, 98, 104),
+            (datetime.datetime(2026, 6, 2, 14, 0), 89, 91, 88, 93),
+        ]
+
+
 class TestGetCandlesInWindow:
     async def test_h1_window_returns_matching_candle(
         self, mocker, make_saxo_client

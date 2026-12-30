@@ -42,7 +42,7 @@ Without a stop, the break-even creates one: paired as OCO with the single take-p
 
 ## Notifications
 
-Workflow triggers and the daily brief are sent to Telegram, and to Slack only when Telegram fails. Everything is silent between 22:00 and 07:00 Paris time. Scheduled workflows only run from the first candle of the day until the last one is complete, and stop within an hour on holidays and half days; `k-order workflow run` works at any time. Configure it in `secrets.yml`:
+Workflow triggers and the daily brief are sent to Telegram, and to Slack only when Telegram fails. Everything is silent between 22:00 and 07:00 Paris time. Scheduled workflows only run from the first candle of the day until the last one is complete, and stop within an hour on holidays and half days (an index CFD still runs on a holiday if it is quoted that day); `k-order workflow run` works at any time. Configure it in `secrets.yml`:
 
 | Key | Meaning |
 |---|---|

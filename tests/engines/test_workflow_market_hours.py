@@ -66,7 +66,11 @@ class FakeClock:
 
 
 async def _notified_at(
-    mocker, bars: List[Dict], cfd: str, runs: List[datetime.datetime]
+    mocker,
+    bars: List[Dict],
+    cfd: str,
+    runs: List[datetime.datetime],
+    close_ut: UnitTime = UnitTime.H1,
 ) -> List[datetime.datetime]:
     clock = FakeClock()
 
@@ -100,7 +104,7 @@ async def _notified_at(
                 ),
                 close=Close(
                     direction=WorkflowDirection.BELOW,
-                    ut=UnitTime.H1,
+                    ut=close_ut,
                     spread=0,
                 ),
             )
@@ -224,3 +228,44 @@ async def test_missing_second_bar_does_not_replay_the_day_before(
         )
         == []
     )
+
+
+async def test_delayed_opening_still_fires(mocker) -> None:
+    bars = [
+        bar
+        for bar in _bars(
+            DAYS,
+            PARIS,
+            datetime.time(9),
+            datetime.time(17, 30),
+            signal=_paris(30, 9, 30),
+        )
+        if bar["Time"] != datetime.datetime(2026, 12, 30, 8, 0)
+    ]
+
+    assert await _notified_at(mocker, bars, "ITP:xpar", TWO_DAYS_OF_RUNS) == [
+        _paris(30, 9, 31),
+        _paris(30, 10, 1),
+    ]
+
+
+async def test_daily_candle_of_the_day_before_fires_the_next_day(
+    mocker,
+) -> None:
+    bars = _bars(
+        DAYS,
+        PARIS,
+        datetime.time(9),
+        datetime.time(17, 30),
+        signal=_paris(29, 17, 30),
+    )
+
+    notified = await _notified_at(
+        mocker, bars, "ITP:xpar", TWO_DAYS_OF_RUNS, close_ut=UnitTime.D
+    )
+
+    assert notified[:3] == [
+        _paris(29, 17, 31),
+        _paris(29, 18, 1),
+        _paris(30, 9, 31),
+    ]
