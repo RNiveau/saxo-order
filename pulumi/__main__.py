@@ -121,6 +121,9 @@ pulumi.Output.all(
     )
 )
 
+# Not refresh_token: it handles the Saxo tokens.
+readable_lambdas = [alerting_lambda, workflow_lambda, snapshot_lambda]
+
 if bot.is_configured("telegram-webhook-secret", "telegram-trader-id"):
     telegram_bot_lambda = bot.bot_lambda(
         ecr_repository.repository_url,
@@ -128,10 +131,16 @@ if bot.is_configured("telegram-webhook-secret", "telegram-trader-id"):
         alert_digests_table,
     )
     pulumi.export("telegram_webhook_url", bot.bot_api(telegram_bot_lambda))
+    readable_lambdas.append(telegram_bot_lambda)
 
 if bot.is_configured("budget-email", "budget-amount-usd"):
     bot.budget_alert()
 
+logs_reader_role = iam.logs_reader_role(
+    caller_identity.account_id, readable_lambdas
+)
+
+pulumi.export("logs_reader_role_arn", logs_reader_role.arn)
 pulumi.export("refresh_token_lambda_arn", refresh_token_lambda.arn)
 pulumi.export("alerting_lambda_arn", alerting_lambda.arn)
 pulumi.export("lambda_role_arn", lambda_role.arn)

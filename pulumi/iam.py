@@ -166,3 +166,71 @@ def user_dynamodb_policy(
         user=user.name,
         policy_arn=user_policy.arn,
     )
+
+
+def logs_reader_role(
+    account_id: str, functions: List[aws.lambda_.Function]
+) -> aws.iam.Role:
+    """Role assumed on the PC to read the logs of these functions only.
+
+    A role rather than a user: it needs no key of its own.
+    """
+    role = aws.iam.Role(
+        "logs-reader-role",
+        name="k-order-logs-reader",
+        assume_role_policy=pulumi.Output.json_dumps(
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Effect": "Allow",
+                        "Principal": {
+                            "AWS": f"arn:aws:iam::{account_id}:root"
+                        },
+                        "Action": "sts:AssumeRole",
+                    }
+                ],
+            }
+        ),
+    )
+    log_groups = [
+        pulumi.Output.concat(
+            f"arn:aws:logs:{aws.config.region}:{account_id}:log-group:"
+            "/aws/lambda/",
+            function.name,
+        )
+        for function in functions
+    ]
+    aws.iam.RolePolicy(
+        "logs-reader-role-policy",
+        role=role.id,
+        policy=pulumi.Output.json_dumps(
+            {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Effect": "Allow",
+                        "Action": "logs:StartQuery",
+                        "Resource": [
+                            pulumi.Output.concat(log_group, suffix)
+                            for log_group in log_groups
+                            for suffix in ("", ":*")
+                        ],
+                    },
+                    {
+                        "Effect": "Allow",
+                        "Action": [
+                            "logs:DescribeLogGroups",
+                            "logs:DescribeQueryDefinitions",
+                            "logs:GetQueryResults",
+                            "logs:ListAnomalies",
+                            "logs:ListLogAnomalyDetectors",
+                            "logs:StopQuery",
+                        ],
+                        "Resource": "*",
+                    },
+                ],
+            }
+        ),
+    )
+    return role

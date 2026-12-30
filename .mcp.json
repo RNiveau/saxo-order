@@ -3,6 +3,15 @@
     "saxo-analysis": {
       "command": "docker",
       "args": ["compose", "run", "--rm", "-T", "--quiet-pull", "mcp"]
+    },
+    "cloudwatch-logs": {
+      "command": "uvx",
+      "args": ["awslabs.cloudwatch-mcp-server@0.3.2"],
+      "env": {
+        "AWS_PROFILE": "saxo-logs",
+        "AWS_REGION": "eu-west-1",
+        "FASTMCP_LOG_LEVEL": "ERROR"
+      }
     }
   }
 }
