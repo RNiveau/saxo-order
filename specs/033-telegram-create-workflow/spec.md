@@ -29,7 +29,7 @@ The trader reads charts on the phone, but can only create a workflow on the PC, 
 | Inclined | date and price, twice, spread, quantity | `05/10/2026 102.5 10/12/2026 98 1 10` |
 
 - **Deduced**: buy gives `above`, `higher`, `buy`; sell gives `below`, `lower`, `sell`. Close and trigger units are H1. US market is set for `:xnys`, `:xnas` and `:xase`, or by the button. The name follows the UI's suggestion (`BUY ZONE H1 GER40.I`).
-- **Defaults, as in the UI**: enabled, dry run on (it only adds a mark to the alert), no end date, no element. The engine ignores the spread for combo and zone, but the API requires one: 1 is stored.
+- **Defaults**: enabled, dry run off (unlike the UI, where it is on; it only adds a mark to the alert), no end date, no element. The engine ignores the spread for combo and zone, but the API requires one: 1 is stored.
 - **Country code**: never guessed. Any other one can be typed (`SAP:xetr`). A missing one means neither Binance nor an error.
 - **Numbers**: comma or point as decimal separator, all strictly positive. Dates are `DD/MM/YYYY`, different and not in the future; the two points are put in chronological order. Invalid input gets the reason and the expected format, and can be corrected by replying again.
 
@@ -52,9 +52,9 @@ The trader reads charts on the phone, but can only create a workflow on the PC, 
 - **Unchanged**: no bot token in the Lambda, the answer is the webhook's HTTP response, message content is never logged, files are copied one by one into the image (`model/workflow.py` is added).
 - **Accepted risk**: if every barrier falls, an attacker can also add workflows, overwrite one whose id is known, or store a malformed one that stops them all. Still no order and no Saxo token.
 
-## Constitution deviation (to be approved)
+## Constitution
 
-**Principle I** (DynamoDB access through `client/`): approved for the bot's reader in spec 032, extended here to a writer limited to creating a workflow. Reason unchanged: the exposed image must not carry the full client. Criterion 3 guards against drift.
+**Principle I** (DynamoDB access through `client/`): covered by the "Internet-Exposed Bot" exception, added in version 1.4.0 with this spec. The bot's new writer only creates workflows. Criterion 3 guards against format drift.
 
 ## Acceptance criteria
 

@@ -1,45 +1,34 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version Change: 1.2.1 → 1.3.0
-Action: Added "No assert in Production Code" rule to Clean Code First
+Version Change: 1.3.0 → 1.4.0
+Action: Added the "Internet-Exposed Bot" exception to Layered Architecture Discipline
 
 Principles Modified:
-  II. Clean Code First
-     ADDED principle point: "No assert in Production Code" - forbid assert for
-       runtime validation/type narrowing in shipped code; raise explicit exceptions
-     ADDED enforcement bullet: code reviews reject assert in non-test code
-  Development Standards / Code Quality Standards (Backend Quality)
-     ADDED bullet: no asserts in production code; assert allowed only in tests
+  I. Layered Architecture Discipline
+     ADDED exception: `telegram_bot/` has its own minimal DynamoDB access instead
+       of using `client/`, under explicit conditions
+     ADDED enforcement bullets: conditions checked in code reviews
 
 Rationale for Change:
-  - assert statements are stripped when Python runs under -O, so any validation or
-    type narrowing they perform silently disappears in an optimized runtime
-  - The codebase already established the "raise rather than assert" convention in
-    api/services/backtest_service.py::_candle_date; this generalizes it project-wide
-  - Raised on PR #652 review (owner request) after two type-narrowing asserts were
-    added in _resolve_time_cut
+  - The bot image is reachable from the internet: it must not carry the full
+    DynamoDB client, which can write to every table, nor its dependencies
+  - Approved as a deviation for reading in spec 032 (2026-12-30), extended to
+    creating workflows in spec 033 (2026-12-31, owner request on PR #782)
 
-Previous Version (1.2.1):
-  - Clarified Layered Architecture Discipline with client encapsulation rules
-
-New in 1.3.0:
-  - Explicit prohibition of assert in production code, with explicit-exception guidance
-  - assert remains allowed in tests
+Previous Version (1.3.0):
+  - Prohibition of assert in production code
 
 Templates Requiring Updates:
-  ✅ plan-template.md - Constitution Check section will pick up new rule automatically
+  ✅ plan-template.md - Constitution Check section will pick up the change automatically
   ✅ spec-template.md - No changes needed
   ✅ tasks-template.md - No changes needed
 
 Follow-up TODOs:
-  - None - the pre-existing assert isinstance(...) uses in report_service.py,
-    binance_report_service.py, and saxo_order/commands/get_report.py were replaced
-    with explicit TypeError guards in PR #652 alongside this amendment
+  - None
 
-Rationale for MINOR version (1.3.0):
-  - New substantive coding rule (material expansion of guidance), not a wording fix
-  - No existing principles removed; backward compatible with all prior requirements
+Rationale for MINOR version (1.4.0):
+  - Material expansion of guidance: a scoped exception, no principle removed
 -->
 
 # saxo-order Constitution
@@ -65,6 +54,11 @@ The codebase MUST maintain strict separation between architectural layers:
 
 **Rationale**: This separation ensures testability through mocked dependencies, enables independent evolution of each layer, and prevents tight coupling between external APIs and business logic. The Service layer orchestrates Clients to perform domain operations. The API layer provides HTTP endpoints for frontend consumption. The frontend service layer isolates all API communication.
 
+**Exception - Internet-Exposed Bot** (`telegram_bot/`): the Telegram bot accesses DynamoDB through its own minimal reader and writer instead of `client/`. Its image is reachable from the internet, so it must not carry the full client, which can write to every table, nor its dependencies. This exception applies to `telegram_bot/` only, under these conditions:
+1. The bot's code and its IAM role allow only the tables and operations listed in an approved spec
+2. The bot has no access to Saxo tokens and never places an order
+3. Tests check that the bot and the existing backend code read and write the same stored format
+
 **Enforcement**:
 - Backend: Service classes receive clients as constructor parameters (dependency injection)
 - Backend: Client methods return domain models, never raw API responses
@@ -75,6 +69,8 @@ The codebase MUST maintain strict separation between architectural layers:
 - Frontend: All API calls MUST go through services in `frontend/src/services/`
 - Frontend: Components receive data via props, emit events via callbacks - NO direct API calls
 - API: TypeScript interfaces in frontend MUST match Pydantic models in backend (use exact field names)
+- Bot: Code reviews reject any new table or operation in `telegram_bot/` or its IAM role without an approved spec
+- Bot: DynamoDB access stays in dedicated reader and writer modules - never in handlers, commands or messages
 
 ### II. Clean Code First
 
@@ -293,4 +289,4 @@ Domain models and data structures MUST reflect business reality:
 - **CLAUDE.md** provides runtime development guidance and implementation patterns
 - When conflict arises, constitution takes precedence; update CLAUDE.md to align
 
-**Version**: 1.3.0 | **Ratified**: 2026-01-09 | **Last Amended**: 2026-07-22
+**Version**: 1.4.0 | **Ratified**: 2026-01-09 | **Last Amended**: 2026-12-31
