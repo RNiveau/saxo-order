@@ -107,7 +107,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/TriagedAssetResponse" }
         fallback_used: { type: boolean, example: false }
-        model: { type: string, example: "claude-sonnet-5" }
+        model: { type: string, example: "claude-sonnet-5-6" }
     AlertDigestListResponse:
       type: object
       required: [digests]

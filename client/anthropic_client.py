@@ -3,6 +3,7 @@ import logging
 from typing import Any, Dict, Optional, Tuple
 
 import anthropic
+from anthropic.types import Message, OutputConfigParam
 
 from utils.configuration import Configuration
 from utils.exception import AnthropicException
@@ -14,9 +15,10 @@ _MODEL_PRICING_PER_MILLION: Dict[str, Tuple[float, float]] = {
     "claude-opus-4-8": (5.00, 25.00),
     "claude-opus-4-7": (5.00, 25.00),
     "claude-opus-4-6": (5.00, 25.00),
-    "claude-sonnet-5": (3.00, 15.00),
+    "claude-sonnet-5-6": (2.00, 10.00),
+    "claude-sonnet-5": (2.00, 10.00),
     "claude-sonnet-4-6": (3.00, 15.00),
-    "claude-haiku-4-5": (1.00, 5.00),
+    "claude-haiku-5-5": (0.10, 0.50),
 }
 
 
@@ -26,7 +28,8 @@ class AnthropicClient:
         self._model = configuration.anthropic_model
         self._client = anthropic.Anthropic(
             api_key=configuration.anthropic_api_key,
-            max_retries=3,
+            timeout=configuration.anthropic_timeout_seconds,
+            max_retries=configuration.anthropic_max_retries,
         )
 
     @property
@@ -38,30 +41,50 @@ class AnthropicClient:
         system: str,
         user_payload: str,
         output_schema: Optional[Dict[str, Any]] = None,
-        max_tokens: int = 4096,
+        max_tokens: int = 16000,
     ) -> Dict[str, Any]:
-        kwargs: Dict[str, Any] = {}
+        output_config: OutputConfigParam = {"effort": "low"}
         if output_schema is not None:
-            kwargs["output_config"] = {
-                "format": {"type": "json_schema", "schema": output_schema}
+            output_config["format"] = {
+                "type": "json_schema",
+                "schema": output_schema,
             }
         try:
             response = self._client.messages.create(
                 model=self._model,
                 max_tokens=max_tokens,
-                thinking={"type": "disabled"},
                 system=system,
                 messages=[{"role": "user", "content": user_payload}],
-                **kwargs,
+                output_config=output_config,
             )
-        except (anthropic.APIError, anthropic.APIConnectionError) as e:
+        except (anthropic.APIError, ValueError) as e:
             raise AnthropicException(f"Anthropic API call failed: {e}")
+
+        if (
+            not isinstance(response, Message)
+            or not response.usage
+            or response.content is None
+        ):
+            raise AnthropicException("Anthropic response is malformed")
 
         self._log_cost(response)
 
         if response.stop_reason == "max_tokens":
             raise AnthropicException(
                 "Anthropic response truncated (max_tokens)"
+            )
+        if response.stop_reason == "refusal":
+            category = (
+                response.stop_details.category
+                if response.stop_details
+                else None
+            )
+            raise AnthropicException(
+                f"Anthropic refused the request (category: {category})"
+            )
+        if response.stop_reason == "schema_enforcement_failed":
+            raise AnthropicException(
+                "Anthropic response does not match the output schema"
             )
         return self._parse_json(self._extract_text(response))
 

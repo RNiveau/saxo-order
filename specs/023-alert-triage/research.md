@@ -4,9 +4,9 @@ All Technical Context items were resolvable from the existing codebase and prior
 
 ## R1. Reasoning model
 
-- **Decision**: `claude-sonnet-5`, set in `config.yml` as `anthropic_model`, overridable without code change.
+- **Decision**: `claude-sonnet-5-6`, set in `config.yml` as `anthropic_model`, overridable without code change.
 - **Rationale**: The task runs once per day over a small structured payload (~20–40 assets, no candle arrays), so cost and latency are negligible for any model. The value of the feature is judgment quality — confluence weighting, trend alignment, and separating signal from noise in a rationale a trader will trust. At once-daily cadence a higher-capability model is effectively free, and a weak brief is worse than none because trust erodes.
-- **Alternatives considered**: `claude-haiku-4-5` — right choice only if this were high-volume or latency-critical (it is neither); kept reachable via config for A/B comparison and downgrade.
+- **Alternatives considered**: `claude-haiku-5-5` — right choice only if this were high-volume or latency-critical (it is neither); kept reachable via config for A/B comparison and downgrade.
 
 ## R2. Anthropic access as a dedicated Client Layer member
 
@@ -53,6 +53,6 @@ All Technical Context items were resolvable from the existing codebase and prior
 
 ## R9. Configuration & dependency
 
-- **Decision**: Add `anthropic` to `pyproject.toml`. Add `Configuration.anthropic_api_key` (from `self.secrets["anthropic_api_key"]`) and `Configuration.anthropic_model` (from `self.config.get("anthropic_model", "claude-sonnet-5")`), matching the `slack_token` / property pattern. Document the new keys in `secrets.yml`/`config.yml` examples.
+- **Decision**: Add `anthropic` to `pyproject.toml`. Add `Configuration.anthropic_api_key` (from `self.secrets["anthropic_api_key"]`) and `Configuration.anthropic_model` (from `self.config.get("anthropic_model", "claude-sonnet-5-6")`), matching the `slack_token` / property pattern. Document the new keys in `secrets.yml`/`config.yml` examples.
 - **Rationale**: Principle III — secrets gitignored, non-sensitive model id in `config.yml`, sensible default.
 - **Alternatives considered**: Env-var-only — rejected as inconsistent with the established YAML config pattern (though env override remains available per the config design).

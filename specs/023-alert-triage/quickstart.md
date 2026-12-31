@@ -4,7 +4,7 @@
 
 - `poetry install` (adds the new `anthropic` dependency)
 - `secrets.yml` contains `anthropic_api_key: <key>`
-- `config.yml` may contain `anthropic_model: claude-sonnet-5` (this is the default if omitted)
+- `config.yml` may contain `anthropic_model: claude-sonnet-5-6` (this is the default if omitted)
 - AWS credentials configured (DynamoDB `alert_digests` table deployed via Pulumi)
 
 ## Deploy the new table
