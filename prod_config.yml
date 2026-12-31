@@ -2,7 +2,9 @@ auth_url: https://live.logonvalidation.net/
 saxo_url: https://gateway.saxobank.com/openapi/
 spreadsheet_id: 1oGvJLXe4wFRNzB0GbQgWYIMmM_kYaMQILqRRIh1pyO0
 trade_republic_sheet_name: "ETF / DCA"
-anthropic_model: claude-sonnet-5
+anthropic_model: claude-sonnet-5-6
+anthropic_timeout_seconds: 120
+anthropic_max_retries: 1
 triage_slope_threshold: 1.0
 derivatives_account_id: ""  # Saxo AccountId of the CFD account
 break_even_offset_points: 2
