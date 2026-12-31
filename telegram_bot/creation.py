@@ -14,12 +14,14 @@ from typing import Any
 from model.enum import Direction, MarketName
 from model.enum_with_get_value import EnumWithGetValue
 from model.workflow import (
+    INDICATOR_LABELS,
     IndicatorType,
     UnitTime,
     WorkflowDirection,
     WorkflowLocation,
     WorkflowSignal,
 )
+from telegram_bot.messages import DATE_FORMAT
 from telegram_bot.reader import Item
 from telegram_bot.replies import Button, Reply
 from telegram_bot.writer import DynamoDBWriter
@@ -52,7 +54,6 @@ US_COUNTRY_CODES = ("xnys", "xnas", "xase")
 
 CODE_PATTERN = re.compile(r"[A-Za-z0-9._/-]{1,30}(:[A-Za-z0-9_]{2,10})?")
 NUMBER_PATTERN = re.compile(r"[0-9]{1,9}([.,][0-9]{1,6})?")
-DATE_FORMAT = "%d/%m/%Y"
 # The engine asks Saxo about each weekday of the line, twice, at every run:
 # a longer line could use up the time of the whole run.
 MAX_POINT_AGE = timedelta(days=365)
@@ -83,17 +84,6 @@ class Label(EnumWithGetValue):
     NUMBERS = "Input"
 
 
-INDICATOR_LABELS = {
-    IndicatorType.MA7: "MA7",
-    IndicatorType.MA50: "MA50",
-    IndicatorType.MA200: "MA200",
-    IndicatorType.COMBO: "Combo",
-    IndicatorType.BBB: "BBB",
-    IndicatorType.BBH: "BBH",
-    IndicatorType.POL: "Polarity",
-    IndicatorType.ZONE: "Zone",
-    IndicatorType.INCLINED: "Inclined line",
-}
 UNITS = {
     UnitTime.M15: "15m",
     UnitTime.H1: "H1",

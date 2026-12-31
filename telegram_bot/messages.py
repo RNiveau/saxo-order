@@ -9,6 +9,7 @@ from model.enum import Conviction, Direction
 from telegram_bot.reader import DIGEST_LOOKBACK_DAYS, PARIS, Item
 
 MAX_MESSAGE_LENGTH = 4096
+DATE_FORMAT = "%d/%m/%Y"
 
 
 @dataclass
@@ -233,7 +234,7 @@ def _plural(count: int, noun: str) -> str:
 
 
 def _date(day: date) -> str:
-    return day.strftime("%d/%m/%Y")
+    return day.strftime(DATE_FORMAT)
 
 
 def _time(order: Item) -> str:

@@ -190,7 +190,7 @@ class TestClick:
 
     def test_is_answered_by_editing_the_message(self):
         text = start("/create ITP:xpar").text.replace(
-            "\n\n", "\nIndicator: Zone\n\n"
+            "\n\n", "\nIndicator: ZONE\n\n"
         )
 
         response = bot.handler(self._event(text=text), None)

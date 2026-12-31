@@ -55,6 +55,19 @@ class IndicatorType(EnumWithGetValue):
     INCLINED = "inclined"
 
 
+INDICATOR_LABELS: Dict[IndicatorType, str] = {
+    IndicatorType.MA7: "MA7",
+    IndicatorType.MA50: "MA50",
+    IndicatorType.MA200: "MA200",
+    IndicatorType.COMBO: "COMBO",
+    IndicatorType.BBB: "BBB",
+    IndicatorType.BBH: "BBH",
+    IndicatorType.POL: "POL (Polarity)",
+    IndicatorType.ZONE: "ZONE",
+    IndicatorType.INCLINED: "Inclined (ROB/SOH)",
+}
+
+
 @dataclass
 class Point:
     x: datetime.datetime

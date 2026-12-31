@@ -1,5 +1,5 @@
 import datetime
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel
@@ -16,7 +16,7 @@ from api.models.workflow import (
     WorkflowTriggerInfo,
 )
 from client.saxo_client import SaxoClient
-from model.workflow import IndicatorType
+from model.workflow import INDICATOR_LABELS, IndicatorType
 from model.workflow_api import (
     IndicatorDetail,
     WorkflowCreateRequest,
@@ -34,18 +34,6 @@ from utils.logger import Logger
 router = APIRouter(prefix="/api/workflow", tags=["workflow"])
 logger = Logger.get_logger("workflow_router")
 
-_INDICATOR_LABELS: Dict[IndicatorType, str] = {
-    IndicatorType.MA7: "MM7",
-    IndicatorType.MA50: "MA50",
-    IndicatorType.MA200: "MA200",
-    IndicatorType.COMBO: "COMBO",
-    IndicatorType.BBB: "BBB",
-    IndicatorType.BBH: "BBH",
-    IndicatorType.POL: "POL (Polarité)",
-    IndicatorType.ZONE: "ZONE",
-    IndicatorType.INCLINED: "Inclined (ROB/SOH)",
-}
-
 
 class IndicatorTypeOption(BaseModel):
     value: str
@@ -55,9 +43,7 @@ class IndicatorTypeOption(BaseModel):
 @router.get("/indicator-types", response_model=List[IndicatorTypeOption])
 def get_indicator_types() -> List[IndicatorTypeOption]:
     return [
-        IndicatorTypeOption(
-            value=member.value, label=_INDICATOR_LABELS[member]
-        )
+        IndicatorTypeOption(value=member.value, label=INDICATOR_LABELS[member])
         for member in IndicatorType
     ]
 
