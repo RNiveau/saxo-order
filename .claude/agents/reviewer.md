@@ -35,11 +35,11 @@ Trace or reproduce each finding before reporting it, and drop what you cannot su
 
 ## Reuse
 
-For every enum, constant, label table, class and helper that the change adds, search the whole repository for an equivalent, starting with `model/`, `utils/`, `services/`, `api/` and `client/`. Search by meaning, not only by name: the values, the labels and the types it handles.
+For every enum, constant, label table, class and helper that the change adds, search the whole repository for an equivalent, starting with `model/`, `utils/`, `services/`, `api/`, `client/` and `frontend/src/`. Search by meaning, not only by name: the values, the labels and the types it handles.
 
-- List every addition in the report, with the closest existing code and your conclusion. An addition you did not search for must be listed as such
+- List every addition in the report, with the closest existing code and your conclusion. Do not approve while an addition has not been searched for
 - An unjustified duplicate is at least "should fix"
-- A copy is justified when the existing code cannot be imported there, such as in the image of the Telegram bot (`Dockerfile.bot`). Check that this is true, and that a test keeps both in step when they must match
+- A copy is justified when the existing code cannot be imported there, such as in the image of the Telegram bot (`Dockerfile.bot`) or between Python and TypeScript. Check that this is true. When both must match, a test keeps them in step; where no test is possible, as in the frontend today, the copy names its source in a comment
 
 ## Report
 
