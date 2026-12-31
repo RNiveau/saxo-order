@@ -21,6 +21,10 @@ SECRET_VARIABLE = "TELEGRAM_WEBHOOK_SECRET"
 TRADER_ID_VARIABLE = "TELEGRAM_TRADER_ID"
 PRIVATE_CHAT = "private"
 UNAVAILABLE = "Service indisponible, réessayez plus tard."
+CLICK_UNAVAILABLE = (
+    "Service indisponible. Appuyez à nouveau sur le même bouton : "
+    "le workflow ne sera pas créé deux fois."
+)
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -57,7 +61,7 @@ def handler(event: dict[str, Any], _context: Any) -> Response:
             reply = reply_to(message, _get_reader(), now)
     except Exception as e:
         logger.error(f"Command failed: {_describe(e)}")
-        reply = Reply(UNAVAILABLE)
+        reply = Reply(CLICK_UNAVAILABLE if click else UNAVAILABLE)
     if reply is None:
         return _response(
             HTTPStatus.OK,

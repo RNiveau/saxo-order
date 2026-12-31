@@ -1,5 +1,7 @@
-import asyncio
+import time
 from typing import Any, Dict, List
+
+import httpx
 
 from client.aws_client import DynamoDBClient
 from client.saxo_client import SaxoClient
@@ -7,8 +9,8 @@ from services.notification_service import NotificationService
 from utils.exception import AssetNotFound
 from utils.logger import Logger
 
-# When Saxo is unreachable each call takes minutes to fail: the check must
-# leave the run enough time to report it.
+# The check must leave the run enough time. Calls are never cancelled: one of
+# them may be saving refreshed Saxo tokens.
 MAX_CHECK_SECONDS = 60
 
 
@@ -30,11 +32,14 @@ class AssetCheckService:
     async def check_pending_workflows(self) -> None:
         """Never raises: what could not be checked waits for the next run."""
         try:
-            async with asyncio.timeout(MAX_CHECK_SECONDS):
-                workflows = await self.dynamodb_client.get_all_workflows()
-                for workflow in workflows:
-                    if workflow.get("asset_check_pending"):
-                        await self._check_safely(workflow)
+            deadline = time.monotonic() + MAX_CHECK_SECONDS
+            for workflow in await self.dynamodb_client.get_all_workflows():
+                if not workflow.get("asset_check_pending"):
+                    continue
+                if time.monotonic() >= deadline:
+                    self.logger.warning("No time left to check the assets")
+                    return
+                await self._check_safely(workflow)
         except Exception as e:
             self.logger.error(
                 f"Asset check interrupted: {type(e).__name__}: {e}"
@@ -43,6 +48,9 @@ class AssetCheckService:
     async def _check_safely(self, workflow: Dict[str, Any]) -> None:
         try:
             await self._check(workflow)
+        except httpx.TransportError:
+            # Saxo is unreachable: each call would take minutes to fail
+            raise
         except Exception as e:
             self.logger.error(
                 f"Can't check the asset of {workflow.get('name')}: "

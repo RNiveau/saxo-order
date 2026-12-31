@@ -1,4 +1,3 @@
-import asyncio
 from typing import Any, Dict
 from unittest.mock import AsyncMock, MagicMock
 
@@ -156,20 +155,26 @@ async def test_one_failure_does_not_stop_the_others(service, table):
     assert "asset_check_pending" not in table.items["w2"]
 
 
-async def test_slow_saxo_does_not_block_the_run(
+async def test_stops_when_there_is_no_time_left(
     service, table, saxo, monkeypatch
 ):
-    monkeypatch.setattr(asset_check_service, "MAX_CHECK_SECONDS", 0.01)
+    monkeypatch.setattr(asset_check_service, "MAX_CHECK_SECONDS", 0)
     _add(table, "w1", "DAX.I", "GER40.I")
 
-    async def _hang(_code: str) -> None:
-        await asyncio.sleep(60)
+    await service.check_pending_workflows()
 
-    saxo.get_asset.side_effect = _hang
-
-    await asyncio.wait_for(service.check_pending_workflows(), 5)
-
+    saxo.get_asset.assert_not_called()
     assert table.items["w1"]["asset_check_pending"] is True
+
+
+async def test_unreachable_saxo_is_only_called_once(service, table, saxo):
+    _add(table, "w1", "DAX.I", "GER40.I")
+    _add(table, "w2", "DAX.I", "GER40.I")
+    saxo.get_asset.side_effect = httpx.ConnectError("unreachable")
+
+    await service.check_pending_workflows()
+
+    assert saxo.get_asset.call_count == 1
 
 
 async def test_workflow_edited_meanwhile_is_kept(

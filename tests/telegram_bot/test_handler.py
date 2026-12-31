@@ -201,6 +201,13 @@ class TestClick:
         assert "Unité : H1" in payload["text"]
         assert payload["reply_markup"]["inline_keyboard"]
 
+    def test_failure_tells_that_clicking_again_is_safe(self, monkeypatch):
+        monkeypatch.setattr(bot.creation, "click", lambda *_: 1 / 0)
+
+        response = bot.handler(self._event(), None)
+
+        assert json.loads(response["body"])["text"] == bot.CLICK_UNAVAILABLE
+
     def test_already_handled_only_stops_the_spinner(self):
         response = bot.handler(self._event(text=CREATED_HEADER), None)
 

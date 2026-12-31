@@ -7,7 +7,7 @@ nothing is stored until the trader confirms.
 import re
 import uuid
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -27,6 +27,13 @@ from telegram_bot.writer import DynamoDBWriter
 DRAFT_HEADER = "🆕 Nouveau workflow"
 CREATED_HEADER = "✅ Workflow créé"
 CANCELLED_HEADER = "❌ Création annulée"
+CANCELLED = "\n".join(
+    [
+        CANCELLED_HEADER,
+        "Si vous aviez déjà appuyé sur « Créer », le workflow existe : "
+        "vérifiez dans l'interface.",
+    ]
+)
 
 USAGE = "\n".join(
     [
@@ -44,7 +51,8 @@ US_COUNTRY_CODES = ("xnys", "xnas", "xase")
 CODE_PATTERN = re.compile(r"[A-Za-z0-9._/-]{1,30}(:[A-Za-z0-9_]{2,10})?")
 NUMBER_PATTERN = re.compile(r"[0-9]{1,9}([.,][0-9]{1,6})?")
 DATE_FORMAT = "%d/%m/%Y"
-STORED_DATE_FORMAT = "%Y-%m-%d"
+# The engine asks Saxo about each day of the line, at every run
+MAX_POINT_AGE_YEARS = 5
 TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 UNUSED_SPREAD = Decimal(1)
 
@@ -192,9 +200,10 @@ def enter_numbers(draft_text: str, text: str, today: date) -> Reply:
             raise ValueError("Incomplete draft")
     except ValueError:
         return Reply(START_OVER)
+    is_correction = draft.numbers is not None
     draft = replace(draft, numbers=" ".join(text.split()))
     try:
-        return _summary(draft, today)
+        return _summary(draft, today, is_correction)
     except InvalidInput as e:
         return _ask_numbers(replace(draft, numbers=None), error=str(e))
 
@@ -239,7 +248,7 @@ def _confirm(
     now: datetime,
 ) -> Reply:
     if Confirmation.get_value(value) == Confirmation.CANCEL:
-        return Reply(CANCELLED_HEADER, edited_message_id=_id(message))
+        return Reply(CANCELLED, edited_message_id=_id(message))
     complete = _complete(draft, now.date())
     writer.create_workflow(
         _build_item(complete, _workflow_id(message), now.astimezone(UTC))
@@ -539,6 +548,11 @@ def _day(text: str, today: date) -> date:
         ) from None
     if day > today:
         raise InvalidInput("Les dates ne peuvent pas être dans le futur.")
+    if day.year < today.year - MAX_POINT_AGE_YEARS:
+        raise InvalidInput(
+            f"Date trop ancienne : {text[:30]} "
+            f"({MAX_POINT_AGE_YEARS} ans au maximum)"
+        )
     return day
 
 
@@ -546,11 +560,19 @@ def _points(first: Point, second: Point) -> tuple[Point, Point]:
     if first.day == second.day:
         raise InvalidInput("Les deux dates doivent être différentes.")
     if first.day > second.day:
-        return second, first
+        first, second = second, first
+    days = (second.day - first.day).days
+    if all(
+        (first.day + timedelta(days=n)).weekday() >= 5
+        for n in range(1, days + 1)
+    ):
+        raise InvalidInput(
+            "Il faut au moins un jour de bourse entre les deux dates."
+        )
     return first, second
 
 
-def _summary(draft: Draft, today: date) -> Reply:
+def _summary(draft: Draft, today: date, is_correction: bool) -> Reply:
     complete = _complete(draft, today)
     return Reply(
         "\n".join(
@@ -560,6 +582,11 @@ def _summary(draft: Draft, today: date) -> Reply:
                 "",
                 *_details(complete),
                 "",
+                *(
+                    ["⚠️ N'utilisez plus le récapitulatif précédent."]
+                    if is_correction
+                    else []
+                ),
                 "Pour corriger les nombres, répondez à ce message.",
             ]
         ),
@@ -620,7 +647,7 @@ def _build_item(draft: CompleteDraft, workflow_id: str, now: datetime) -> Item:
     if numbers.points is not None:
         for key, point in zip(("x1", "x2"), numbers.points):
             indicator[key] = {
-                "x": point.day.strftime(STORED_DATE_FORMAT),
+                "x": point.day.isoformat(),
                 "y": point.price,
             }
     timestamp = now.strftime(TIMESTAMP_FORMAT)

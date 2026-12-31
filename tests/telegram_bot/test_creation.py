@@ -238,6 +238,9 @@ def test_unusable_asset_gives_the_usage(phone, command):
         ("inclined", "05/10/26 1 10/12/2026 2 1 1", "Date invalide"),
         ("inclined", "05/10/2026 1 01/01/2027 2 1 1", "futur"),
         ("inclined", "05/10/2026 1 05/10/2026 2 1 1", "différentes"),
+        ("inclined", "05/10/0026 1 10/12/2026 2 1 1", "trop ancienne"),
+        ("inclined", "05/10/2006 1 10/12/2026 2 1 1", "trop ancienne"),
+        ("inclined", "04/12/2026 1 06/12/2026 2 1 1", "jour de bourse"),
     ],
 )
 def test_invalid_numbers_can_be_corrected(phone, indicator, numbers, error):
@@ -256,9 +259,9 @@ def test_invalid_numbers_can_be_corrected(phone, indicator, numbers, error):
 
 def test_summary_can_be_corrected_by_replying(phone):
     phone.fill("/creer ITP:xpar", "ma50", "h1", "Buy")
-    phone.send("20 1", reply=True)
+    assert "récapitulatif précédent" not in phone.send("20 1", True).text
 
-    phone.send("30 2", reply=True)
+    assert "récapitulatif précédent" in phone.send("30 2", True).text
     phone.press("confirm:create")
 
     (workflow,) = phone.workflows
@@ -303,7 +306,8 @@ def test_cancelling_creates_nothing(phone):
 
     cancelled = phone.press("confirm:cancel")
 
-    assert cancelled.text == CANCELLED_HEADER
+    assert cancelled.text.startswith(CANCELLED_HEADER)
+    assert "le workflow existe" in cancelled.text
     assert not cancelled.buttons
     assert phone.click("confirm:create", cancelled.text) is None
     assert not phone.workflows
