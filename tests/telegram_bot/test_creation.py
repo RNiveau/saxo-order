@@ -114,7 +114,7 @@ async def test_same_workflow_as_the_ui(phone, monkeypatch, indicator, buy):
     numbers, ui_indicator, spread = VALUES[indicator]
     way = "buy" if buy else "sell"
     phone.send("/create dax.i ger40.i")
-    phone.press("market:Europe")
+    phone.press("market:eu")
     phone.press(f"indicator:{indicator}")
     phone.press("unit:daily")
     question = phone.press(f"direction:{way.capitalize()}")
@@ -185,8 +185,8 @@ async def test_same_workflow_as_the_ui(phone, monkeypatch, indicator, buy):
         ("/create ITP", "xpar", "ITP:xpar", "ITP:xpar", False),
         ("/create AAPL", "xnas", "AAPL:xnas", "AAPL:xnas", True),
         ("/create IBM", "xnys", "IBM:xnys", "IBM:xnys", True),
-        ("/create DAX.I GER40.I", "Europe", "DAX.I", "GER40.I", False),
-        ("/create US500.I", "US", "US500.I", "US500.I", True),
+        ("/create DAX.I GER40.I", "eu", "DAX.I", "GER40.I", False),
+        ("/create US500.I", "us", "US500.I", "US500.I", True),
     ],
 )
 def test_asset_and_market(phone, command, market, index, cfd, is_us):
@@ -208,7 +208,7 @@ def test_asset_and_market(phone, command, market, index, cfd, is_us):
 def test_two_codes_are_not_given_a_country(phone):
     reply = phone.send("/create DAX.I GER40.I")
 
-    assert [b.data for b in reply.buttons] == ["market:Europe", "market:US"]
+    assert [b.data for b in reply.buttons] == ["market:eu", "market:us"]
 
 
 def test_us_country_codes_match_the_engine():

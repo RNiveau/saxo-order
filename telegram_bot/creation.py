@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from model.enum import Direction
+from model.enum import Direction, MarketName
 from model.enum_with_get_value import EnumWithGetValue
 from model.workflow import (
     IndicatorType,
@@ -71,15 +71,10 @@ class Confirmation(EnumWithGetValue):
     CANCEL = "cancel"
 
 
-class Region(EnumWithGetValue):
-    EUROPE = "Europe"
-    US = "US"
-
-
 class Label(EnumWithGetValue):
     INDEX = "Index"
     CFD = "CFD"
-    REGION = "Market"
+    MARKET = "Market"
     INDICATOR = "Indicator"
     UNIT = "Unit"
     DIRECTION = "Direction"
@@ -104,18 +99,14 @@ UNITS = {
     UnitTime.D: "Daily",
     UnitTime.W: "Weekly",
 }
-DIRECTION_LABELS = {
-    Direction.BUY: "Buy",
-    Direction.SELL: "Sell",
-}
 COUNTRY_LABELS = {
     "xpar": "Paris",
     "xnas": "Nasdaq",
     "xnys": "NYSE",
 }
-REGION_LABELS = {
-    Region.EUROPE: "No country code, Europe",
-    Region.US: "No country code, US",
+MARKET_LABELS = {
+    MarketName.EU: "No country code, Europe",
+    MarketName.US: "No country code, US",
 }
 
 
@@ -142,7 +133,7 @@ class Numbers:
 class Draft:
     index: str
     cfd: str
-    region: Region | None = None
+    market: MarketName | None = None
     indicator: IndicatorType | None = None
     unit: UnitTime | None = None
     direction: Direction | None = None
@@ -153,7 +144,7 @@ class Draft:
 class CompleteDraft:
     index: str
     cfd: str
-    region: Region
+    market: MarketName
     indicator: IndicatorType
     unit: UnitTime
     direction: Direction
@@ -186,7 +177,7 @@ def start(text: str) -> Reply:
     if any(CODE_PATTERN.fullmatch(code) is None for code in codes):
         return Reply(f"Invalid code.\n{USAGE}")
     index, cfd = _normalize(codes[0]), _normalize(codes[-1])
-    return _ask(Draft(index, cfd, region=_region(cfd)))
+    return _ask(Draft(index, cfd, market=_market(cfd)))
 
 
 def is_draft(text: object) -> bool:
@@ -197,7 +188,7 @@ def enter_numbers(draft_text: str, text: str, today: date) -> Reply:
     """Handle a reply to the bot's question, or to a summary to correct it."""
     try:
         draft = _parse_draft(draft_text)
-        if None in (draft.region, draft.unit, draft.direction):
+        if None in (draft.market, draft.unit, draft.direction):
             raise ValueError("Incomplete draft")
     except ValueError:
         return Reply(START_OVER)
@@ -286,16 +277,16 @@ def _normalize(code: str) -> str:
     return f"{symbol.upper()}{separator}{country.lower()}"
 
 
-def _region(cfd: str) -> Region | None:
+def _market(cfd: str) -> MarketName | None:
     _, separator, country = cfd.partition(":")
     if not separator:
         return None
-    return Region.US if country in US_COUNTRY_CODES else Region.EUROPE
+    return MarketName.US if country in US_COUNTRY_CODES else MarketName.EU
 
 
 def _next_step(draft: Draft) -> CreationStep | None:
     """None: only the numbers are missing."""
-    if draft.region is None:
+    if draft.market is None:
         return CreationStep.MARKET
     if draft.indicator is None:
         return CreationStep.INDICATOR
@@ -312,9 +303,9 @@ def _choose(draft: Draft, step: CreationStep, value: str) -> Draft:
             if value in COUNTRY_LABELS and draft.index == draft.cfd:
                 code = f"{draft.cfd}:{value}"
                 return replace(
-                    draft, index=code, cfd=code, region=_region(code)
+                    draft, index=code, cfd=code, market=_market(code)
                 )
-            return replace(draft, region=Region.get_value(value))
+            return replace(draft, market=MarketName.get_value(value))
         case CreationStep.INDICATOR:
             return replace(draft, indicator=IndicatorType.get_value(value))
         case CreationStep.UNIT:
@@ -338,7 +329,7 @@ def _ask(draft: Draft) -> Reply:
             choices: dict[str, str] = {}
             if draft.index == draft.cfd:
                 choices |= COUNTRY_LABELS
-            choices |= {str(k): v for k, v in REGION_LABELS.items()}
+            choices |= {str(k): v for k, v in MARKET_LABELS.items()}
             return _question(
                 draft, "Which market?", CreationStep.MARKET, choices
             )
@@ -361,7 +352,7 @@ def _ask(draft: Draft) -> Reply:
                 draft,
                 "Which direction?",
                 CreationStep.DIRECTION,
-                {str(k): v for k, v in DIRECTION_LABELS.items()},
+                {str(way): str(way) for way in Direction},
             )
         case _:
             return _ask_numbers(draft)
@@ -419,10 +410,10 @@ def _draft_lines(draft: Draft) -> list[str]:
     values = {
         Label.INDEX: draft.index,
         Label.CFD: draft.cfd,
-        Label.REGION: draft.region,
+        Label.MARKET: draft.market and draft.market.upper(),
         Label.INDICATOR: draft.indicator and INDICATOR_LABELS[draft.indicator],
         Label.UNIT: draft.unit and UNITS[draft.unit],
-        Label.DIRECTION: draft.direction and DIRECTION_LABELS[draft.direction],
+        Label.DIRECTION: draft.direction,
         Label.NUMBERS: draft.numbers,
     }
     return [
@@ -447,14 +438,17 @@ def _parse_draft(text: str) -> Draft:
     index, cfd = values.get(Label.INDEX, ""), values.get(Label.CFD, "")
     if not CODE_PATTERN.fullmatch(index) or not CODE_PATTERN.fullmatch(cfd):
         raise ValueError("Invalid code")
-    region = values.get(Label.REGION)
+    market = values.get(Label.MARKET)
+    direction = values.get(Label.DIRECTION)
     return Draft(
         index=index,
         cfd=cfd,
-        region=None if region is None else Region.get_value(region),
+        market=None if market is None else MarketName.get_value(market),
         indicator=_from_label(INDICATOR_LABELS, values.get(Label.INDICATOR)),
         unit=_from_label(UNITS, values.get(Label.UNIT)),
-        direction=_from_label(DIRECTION_LABELS, values.get(Label.DIRECTION)),
+        direction=(
+            None if direction is None else Direction.get_value(direction)
+        ),
         numbers=values.get(Label.NUMBERS),
     )
 
@@ -470,7 +464,7 @@ def _from_label[T](labels: dict[T, str], label: str | None) -> T | None:
 
 def _complete(draft: Draft, today: date) -> CompleteDraft:
     if (
-        draft.region is None
+        draft.market is None
         or draft.indicator is None
         or draft.unit is None
         or draft.direction is None
@@ -480,7 +474,7 @@ def _complete(draft: Draft, today: date) -> CompleteDraft:
     return CompleteDraft(
         index=draft.index,
         cfd=draft.cfd,
-        region=draft.region,
+        market=draft.market,
         indicator=draft.indicator,
         unit=draft.unit,
         direction=draft.direction,
@@ -606,7 +600,8 @@ def _details(draft: CompleteDraft) -> list[str]:
     numbers = draft.numbers
     lines = [
         f"Name: {draft.name}",
-        f"Index: {draft.index}, CFD: {draft.cfd}, " f"market: {draft.region}",
+        f"Index: {draft.index}, CFD: {draft.cfd}, "
+        f"market: {draft.market.upper()}",
         f"Indicator: {INDICATOR_LABELS[draft.indicator]} "
         f"{UNITS[draft.unit]}",
     ]
@@ -658,7 +653,7 @@ def _build_item(draft: CompleteDraft, workflow_id: str, now: datetime) -> Item:
         "cfd": draft.cfd,
         "enable": True,
         "dry_run": False,
-        "is_us": draft.region == Region.US,
+        "is_us": draft.market == MarketName.US,
         "end_date": None,
         "conditions": [
             {
