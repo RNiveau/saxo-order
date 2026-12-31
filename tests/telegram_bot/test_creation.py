@@ -230,6 +230,7 @@ def test_unusable_asset_gives_the_usage(phone, command):
     [
         ("zone", "24100 0.1", "Wrong number of values"),
         ("zone", "24100 24150 20 0.1", "Wrong number of values"),
+        ("zone", "24100 24100.0 0.1", "bounds must be different"),
         ("ma50", "0 0.1", "greater than zero"),
         ("ma50", "-1 0.1", "Invalid number"),
         ("ma50", "NaN 0.1", "Invalid number"),
@@ -273,6 +274,15 @@ def test_summary_can_be_corrected_by_replying(phone):
     (workflow,) = phone.workflows
     assert workflow["trigger"]["quantity"] == 2
     assert workflow["conditions"][0]["close"]["spread"] == 30
+
+
+def test_failed_correction_still_cancels_the_previous_summary(phone):
+    phone.fill("/create ITP:xpar", "ma50", "h1", "Buy")
+    phone.send("20 1", True)
+
+    assert "previous summary" in phone.send("oops", True).text
+    assert "previous summary" in phone.send("oops", True).text
+    assert "previous summary" in phone.send("30 2", True).text
 
 
 def test_summary_shows_deduced_values(phone):

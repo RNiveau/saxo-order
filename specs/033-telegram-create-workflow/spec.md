@@ -25,7 +25,7 @@ The trader reads charts on the phone, but can only create a workflow on the PC, 
 | MM7, MM50, MM200, BBB, BBH | spread, quantity | `20 0.1` |
 | Combo | quantity | `0.1` |
 | Polarity | price, spread, quantity | `24100 20 0.1` |
-| Zone | two bounds, quantity | `24100 24150 0.1` |
+| Zone | two different bounds, quantity | `24100 24150 0.1` |
 | Inclined | date and price, twice, spread, quantity | `05/10/2026 102.5 10/12/2026 98 1 10` |
 
 - **Deduced**: buy gives `above`, `higher`, `buy`; sell gives `below`, `lower`, `sell`. Close and trigger units are H1. US market is set for `:xnys`, `:xnas` and `:xase`, or by the button. The name follows the UI's suggestion (`BUY ZONE H1 GER40.I`).

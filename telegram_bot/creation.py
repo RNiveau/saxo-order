@@ -44,6 +44,8 @@ USAGE = "\n".join(
 )
 START_OVER = "This message can no longer be used. Start over with /create."
 
+PREVIOUS_SUMMARY = "⚠️ Do not use the previous summary any more."
+
 # The same rule as utils.helper.market_name_from_symbol, which the image does
 # not carry.
 US_COUNTRY_CODES = ("xnys", "xnas", "xase")
@@ -192,12 +194,14 @@ def enter_numbers(draft_text: str, text: str, today: date) -> Reply:
             raise ValueError("Incomplete draft")
     except ValueError:
         return Reply(START_OVER)
-    is_correction = draft.numbers is not None
+    is_correction = draft.numbers is not None or PREVIOUS_SUMMARY in draft_text
     draft = replace(draft, numbers=" ".join(text.split()))
     try:
         return _summary(draft, today, is_correction)
     except InvalidInput as e:
-        return _ask_numbers(replace(draft, numbers=None), error=str(e))
+        return _ask_numbers(
+            replace(draft, numbers=None), str(e), is_correction
+        )
 
 
 def click(
@@ -370,7 +374,9 @@ def _question(
     )
 
 
-def _ask_numbers(draft: Draft, error: str | None = None) -> Reply:
+def _ask_numbers(
+    draft: Draft, error: str | None = None, is_correction: bool = False
+) -> Reply:
     if draft.indicator is None:
         raise ValueError("Missing indicator")
     return Reply(
@@ -382,6 +388,7 @@ def _ask_numbers(draft: Draft, error: str | None = None) -> Reply:
                 "",
                 "Reply to this message with:",
                 _expected_format(draft.indicator),
+                *([PREVIOUS_SUMMARY] if is_correction else []),
             ]
         ),
         force_reply=True,
@@ -493,11 +500,12 @@ def _parse_numbers(
             return Numbers(
                 _number(quantity), _number(spread), value=_number(value)
             )
-        case IndicatorType.ZONE, [value, zone_value, quantity]:
+        case IndicatorType.ZONE, [first, second, quantity]:
+            bounds = _number(first), _number(second)
+            if bounds[0] == bounds[1]:
+                raise InvalidInput("The two bounds must be different.")
             return Numbers(
-                _number(quantity),
-                value=_number(value),
-                zone_value=_number(zone_value),
+                _number(quantity), value=bounds[0], zone_value=bounds[1]
             )
         case IndicatorType.INCLINED, [d1, p1, d2, p2, spread, quantity]:
             return Numbers(
@@ -577,11 +585,7 @@ def _summary(draft: Draft, today: date, is_correction: bool) -> Reply:
                 "",
                 *_details(complete),
                 "",
-                *(
-                    ["⚠️ Do not use the previous summary any more."]
-                    if is_correction
-                    else []
-                ),
+                *([PREVIOUS_SUMMARY] if is_correction else []),
                 "To correct the numbers, reply to this message.",
             ]
         ),
