@@ -16,17 +16,14 @@ from api.models.workflow import (
     WorkflowTriggerInfo,
 )
 from client.saxo_client import SaxoClient
-from model.workflow import INDICATOR_LABELS, IndicatorType
+from model.workflow import INDICATOR_LABELS, IndicatorType, Point
 from model.workflow_api import (
     IndicatorDetail,
     WorkflowCreateRequest,
     WorkflowDetail,
     WorkflowListResponse,
 )
-from services.indicator_service import (
-    apply_linear_function,
-    number_of_day_between_dates,
-)
+from services.indicator_service import inclined_line_value
 from services.workflow_service import WorkflowService
 from utils.helper import get_date_utc0
 from utils.logger import Logger
@@ -53,11 +50,7 @@ async def _compute_inclined_current_value(
     index_code: str,
     indicator: IndicatorDetail,
 ) -> Optional[float]:
-    """Compute the inclined indicator value projected onto today.
-
-    Mirrors engines.workflows.InclinedWorkflow.init_workflow but returns
-    only the line value at today's business-day offset from x1.
-    """
+    """Compute the inclined indicator value projected onto today."""
     if (
         indicator.x1_date is None
         or indicator.x1_price is None
@@ -76,26 +69,12 @@ async def _compute_inclined_current_value(
         )
         return None
 
-    asset = await saxo_client.get_asset(index_code)
-    saxo_uic = asset["Identifier"]
-    asset_type = asset["AssetType"]
-
-    x1_to_x2 = await number_of_day_between_dates(
-        saxo_client, saxo_uic, asset_type, x1_date, x2_date
-    )
-    if x1_to_x2 == 0:
-        return None
-
-    x1_to_now = await number_of_day_between_dates(
-        saxo_client, saxo_uic, asset_type, x1_date, get_date_utc0()
-    )
-
-    return apply_linear_function(
-        0,
-        indicator.x1_price,
-        x1_to_x2,
-        indicator.x2_price,
-        x1_to_now,
+    return await inclined_line_value(
+        saxo_client,
+        index_code,
+        Point(x1_date, indicator.x1_price),
+        Point(x2_date, indicator.x2_price),
+        get_date_utc0(),
     )
 
 

@@ -5,11 +5,10 @@ from client.saxo_client import SaxoClient
 from model import Candle, ComboSignal, Direction, Indicator, IndicatorType
 from model.workflow import IndicatorInclined
 from services.indicator_service import (
-    apply_linear_function,
     bollinger_bands,
     combo,
+    inclined_line_value,
     mobile_average,
-    number_of_day_between_dates,
 )
 from utils.exception import SaxoException
 from utils.helper import get_date_utc0
@@ -292,27 +291,12 @@ class InclinedWorkflow(AbstractWorkflow):
         if indicator.x1 is None or indicator.x2 is None:
             raise SaxoException("inclined indicator requires x1 and x2")
 
-        asset = await self.saxo_client.get_asset(self.index_code)
-        saxo_uic = asset["Identifier"]
-        asset_type = asset["AssetType"]
-
-        x1_to_x2 = await number_of_day_between_dates(
+        self.indicator_value = await inclined_line_value(
             self.saxo_client,
-            saxo_uic,
-            asset_type,
-            indicator.x1.x,
-            indicator.x2.x,
-        )
-        x1_to_now = await number_of_day_between_dates(
-            self.saxo_client,
-            saxo_uic,
-            asset_type,
-            indicator.x1.x,
+            self.index_code,
+            indicator.x1,
+            indicator.x2,
             get_date_utc0(),
-        )
-
-        self.indicator_value = apply_linear_function(
-            0, indicator.x1.y, x1_to_x2, indicator.x2.y, x1_to_now
         )
         await super().init_workflow(indicator, candles)
 

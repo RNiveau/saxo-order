@@ -281,27 +281,85 @@ class TestSaxoClient:
         assert str(requests[0].url) == f"{SAXO_URL}trade/v2/orders"
         assert json.loads(requests[0].content) == expected
 
-    async def test_is_day_open(self, mocker):
-        client = SaxoClient(configuration=MockConfiguration())
-        mocker.patch.object(
-            client,
-            "get_historical_data",
-            new_callable=AsyncMock,
-            return_value=[{"Time": datetime.datetime(2023, 11, 11, 0, 0, 0)}],
-        )
-        assert (
-            await client.is_day_open(
-                "DAX.I", "STOCK", datetime.datetime(2023, 11, 11)
+
+class TestTradingDays:
+    @staticmethod
+    def _saxo(first_day: datetime.date, closed: List[datetime.date]):
+        """Answers like Saxo: the last candles up to the requested time."""
+        requests: List[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            day = datetime.date.fromisoformat(request.url.params["Time"][:10])
+            candles: List[dict] = []
+            while day >= first_day and len(candles) < int(
+                request.url.params["Count"]
+            ):
+                if day.weekday() < 5 and day not in closed:
+                    candles.append({"Time": f"{day}T00:00:00.000000Z"})
+                day -= datetime.timedelta(days=1)
+            return httpx.Response(200, json={"Data": candles})
+
+        return handler, requests
+
+    async def test_one_request_for_three_years(self):
+        holiday = datetime.date(2026, 12, 25)
+        handler, requests = self._saxo(datetime.date(2010, 1, 1), [holiday])
+
+        async with build_client(handler) as client:
+            days = await client.get_trading_days(
+                "1",
+                "Stock",
+                datetime.date(2023, 12, 29),
+                datetime.date(2026, 12, 28),
             )
-            is True
-        )
-        assert (
-            await client.is_day_open(
-                "DAX.I", "STOCK", datetime.datetime(2023, 11, 12)
+
+        assert len(requests) == 1
+        assert min(days) == datetime.date(2023, 12, 29)
+        assert max(days) == datetime.date(2026, 12, 28)
+        assert holiday not in days
+        assert len(days) == 781
+
+    async def test_longer_period_misses_no_day(self):
+        handler, requests = self._saxo(datetime.date(2010, 1, 1), [])
+
+        async with build_client(handler) as client:
+            days = await client.get_trading_days(
+                "1",
+                "Stock",
+                datetime.date(2022, 5, 26),
+                datetime.date(2026, 12, 31),
             )
-            is False
-        )
-        await client.aclose()
+
+        assert len(requests) == 2
+        assert len(days) == 1201
+
+    @pytest.mark.parametrize("start", [1, 2, 3, 4, 5])
+    async def test_period_starting_on_a_closed_day(self, start):
+        closed = [datetime.date(2026, 1, 1), datetime.date(2026, 1, 2)]
+        handler, _ = self._saxo(datetime.date(2025, 1, 1), closed)
+
+        async with build_client(handler) as client:
+            days = await client.get_trading_days(
+                "1",
+                "Stock",
+                datetime.date(2026, 1, start),
+                datetime.date(2026, 1, 6),
+            )
+
+        assert days == {datetime.date(2026, 1, 5), datetime.date(2026, 1, 6)}
+
+    async def test_history_too_short(self):
+        handler, _ = self._saxo(datetime.date(2026, 6, 1), [])
+
+        async with build_client(handler) as client:
+            with pytest.raises(ValueError, match="back to 2026-01-05"):
+                await client.get_trading_days(
+                    "1",
+                    "Stock",
+                    datetime.date(2026, 1, 5),
+                    datetime.date(2026, 12, 31),
+                )
 
 
 class TestTokenRefresh:

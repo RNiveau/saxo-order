@@ -234,7 +234,7 @@ def test_unusable_asset_gives_the_usage(phone, command):
         ("inclined", "05/10/2026 1 01/01/2027 2 1 1", "future"),
         ("inclined", "05/10/2026 1 05/10/2026 2 1 1", "different"),
         ("inclined", "05/10/0026 1 10/12/2026 2 1 1", "too old"),
-        ("inclined", "30/12/2025 1 10/12/2026 2 1 1", "too old"),
+        ("inclined", "25/05/2022 1 10/12/2026 2 1 1", "too old"),
         ("inclined", "04/12/2026 1 06/12/2026 2 1 1", "trading day"),
     ],
 )
@@ -255,7 +255,7 @@ def test_invalid_numbers_can_be_corrected(phone, indicator, numbers, error):
 def test_oldest_accepted_point(phone):
     phone.fill("/create ITP:xpar", "inclined", "h1", "Buy")
 
-    assert phone.send("31/12/2025 1 10/12/2026 2 1 1", reply=True).buttons
+    assert phone.send("26/05/2022 1 10/12/2026 2 1 1", reply=True).buttons
 
 
 def test_summary_can_be_corrected_by_replying(phone):
