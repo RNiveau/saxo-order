@@ -36,7 +36,8 @@ HEREDOC = re.compile(
     r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?^\s*\2[ \t]*$",
     re.DOTALL | re.MULTILINE,
 )
-SEPARATORS = ";|&()\n"
+SEPARATORS = ";|&()`\n"
+SUBSTITUTION = re.compile(r"\$\(|`")
 REPOSITORY_OPTIONS = ("-R", "--repo")
 METHOD_OPTIONS = ("-X", "--method", "--request")
 FIELD_OPTIONS = ("-f", "-F", "--field", "--raw-field")
@@ -61,6 +62,10 @@ class GateError(Exception):
     """Its message tells Claude why the pull request is refused."""
 
 
+class InvalidVerdict(GateError):
+    """The reviewer can correct it."""
+
+
 def git(cwd: str, *arguments: str) -> str:
     result = subprocess.run(
         ["git", *arguments], cwd=cwd, capture_output=True, text=True
@@ -82,7 +87,10 @@ def stored_reviews(cwd: str) -> Iterator[list[Review]]:
     with reviews_path(cwd).open("a+") as file:
         fcntl.flock(file, fcntl.LOCK_EX)
         file.seek(0)
-        reviews = json.loads(file.read() or "[]")
+        try:
+            reviews = json.loads(file.read() or "[]")
+        except json.JSONDecodeError:
+            reviews = []
         yield reviews
         file.seek(0)
         file.truncate()
@@ -110,12 +118,19 @@ def record(event: dict[str, Any]) -> None:
             is_known = any(review["agent"] == agent for review in reviews)
             if not is_handback and (is_known or event.get("stop_hook_active")):
                 return
-            raise GateError(
+            raise InvalidVerdict(
                 "the report must end with exactly two lines, "
                 "'COMMIT: <full hash>' and 'VERDICT: APPROVED' or "
                 "'VERDICT: CHANGES REQUESTED', with nothing after them."
             )
-        commit = git(cwd, "rev-parse", "--verify", f"{commits[-1]}^{{commit}}")
+        try:
+            commit = git(
+                cwd, "rev-parse", "--verify", f"{commits[-1]}^{{commit}}"
+            )
+        except GateError:
+            if event.get("stop_hook_active"):
+                return
+            raise InvalidVerdict(f"the commit {commits[-1]} is unknown.")
         reviews[:] = [
             review
             for review in reviews
@@ -126,10 +141,46 @@ def record(event: dict[str, Any]) -> None:
         )
 
 
+def without_inert_text(text: str) -> str:
+    """Drop the comments, and what looks like a command substitution between
+    single quotes, where the shell runs nothing."""
+    kept: list[str] = []
+    quote = ""
+    is_escaped = is_comment = False
+    for character in text:
+        if is_comment:
+            is_comment = character != "\n"
+            if is_comment:
+                continue
+        elif is_escaped:
+            is_escaped = False
+        elif quote == "'":
+            if character == "'":
+                quote = ""
+            elif character in "$`":
+                continue
+        elif character == "\\":
+            is_escaped = True
+        elif quote:
+            if character == quote:
+                quote = ""
+        elif character in "'\"":
+            quote = character
+        elif character == "#" and (not kept or kept[-1] in " \t\n;"):
+            is_comment = True
+            continue
+        kept.append(character)
+    return "".join(kept)
+
+
 def split_commands(text: str) -> list[list[str]]:
     """The words of each simple command. Raises ValueError when the quotes
     cannot be read."""
     text = HEREDOC.sub(r"\3", text.replace("\\\n", " "))
+    return split_words(without_inert_text(text))
+
+
+def split_words(text: str) -> list[list[str]]:
     lexer = shlex.shlex(text, posix=True, punctuation_chars=SEPARATORS)
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
@@ -140,6 +191,9 @@ def split_commands(text: str) -> list[list[str]]:
             commands.append([])
         else:
             commands[-1].append(word)
+            if substitution := SUBSTITUTION.search(word):
+                nested = split_words(word[substitution.end() :])
+                commands[-1:-1] = nested
     return [command for command in commands if command]
 
 
@@ -152,7 +206,7 @@ def option_values(words: list[str], names: tuple[str, ...]) -> list[str]:
                 values.extend(words[index + 1 : index + 2])
             elif name.startswith("--") and word.startswith(f"{name}="):
                 values.append(word[len(name) + 1 :])
-            elif not name.startswith("--") and re.match(rf"{name}\w", word):
+            elif not name.startswith("--") and word.startswith(name):
                 values.append(word[len(name) :])
     return values
 
@@ -177,7 +231,7 @@ def opened_branches(command: list[str]) -> list[str]:
         return (option_values(words, ("-H", "--head")) or [""])[-1:]
     if is_gh and words[:1] != ["api"]:
         return []
-    if any(GRAPHQL_MUTATION.search(word) for word in words):
+    if "graphql" in words and any(map(GRAPHQL_MUTATION.search, words)):
         return [""]
 
     if not any(
@@ -251,8 +305,8 @@ def check(event: dict[str, Any]) -> None:
 
 
 def check_branch(cwd: str, branch: str) -> None:
-    if not branch:
-        raise GateError(f"its branch is not named, {RUN_ALONE}")
+    if not branch or "$" in branch:
+        raise GateError(f"its branch is not written in full, {RUN_ALONE}")
     commit = git(
         cwd,
         "rev-parse",
@@ -306,8 +360,11 @@ def main() -> None:
             check(event)
     except Exception as e:
         reason = str(e) if isinstance(e, GateError) else repr(e)
-        if sys.argv[1] == "record":
+        if isinstance(e, InvalidVerdict):
             refuse(event, f"Verdict not recorded: {reason}")
+        elif sys.argv[1] == "record":
+            # Nothing the reviewer can do: its report must still arrive
+            print(f"Verdict not recorded: {reason}", file=sys.stderr)
         else:
             refuse(
                 event,

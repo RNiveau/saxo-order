@@ -197,6 +197,23 @@ def test_reviewer_without_verdict_is_asked_once(repository):
     assert not _stop(repository, "All good", stop_hook_active=True)
 
 
+def test_unknown_commit_is_asked_once(repository):
+    report = "COMMIT: 1234567\nVERDICT: APPROVED"
+
+    assert "unknown" in _handback(repository, report)
+    assert "unknown" in _stop(repository, report)
+    assert not _stop(repository, report, stop_hook_active=True)
+
+
+def test_damaged_file_is_replaced(repository):
+    commit = repository.push("app.py", "fix: x\n\nTrack: Light")
+    (repository.path / ".git" / "claude-reviews.json").write_text("[{")
+
+    repository.review(commit)
+
+    assert repository.refusal() is None
+
+
 def test_simultaneous_verdicts_are_all_kept(repository):
     commit = repository.push("app.py")
 
@@ -224,6 +241,12 @@ def test_simultaneous_verdicts_are_all_kept(repository):
         "URL=$(gh pr create --fill --head feature)",
         "gh -R o/r pr create --body 'a head=main b' --head=feature",
         "GH_TOKEN=x gh pr create --title t -H feature",
+        'URL="$(gh pr create --fill --head feature)"; echo "$URL"',
+        'URL="$(' + CREATE + ')"; echo "$URL"',
+        'echo "PR: $(gh pr create --fill --head feature)"',
+        "URL=`gh pr create --fill --head feature`",
+        'echo "PR: `gh pr create --fill --head feature`"',
+        "# it's ready\n" + CREATE,
     ],
 )
 @pytest.mark.parametrize("current_branch", ["main", "feature"])
@@ -243,6 +266,8 @@ def test_ways_to_open_a_pull_request(repository, command, current_branch):
         "gh pr create --fill",
         "gh api repos/o/r/pulls --input body.json",
         "curl -d @b.json https://api.github.com/repos/o/r/pulls",
+        "curl -d@b.json https://api.github.com/repos/o/r/pulls",
+        "gh api repos/o/r/pulls -f head=$BRANCH",
         "gh api graphql -f query='mutation { createPullRequest(input: 1) }'",
         "git push origin feature && " + CREATE,
         "gh pr create --head feature --title 'a",
@@ -272,6 +297,9 @@ def test_unclear_ways_are_always_refused(repository, command):
         "grep -rn 'gh pr create' .claude",
         "gh pr create --help",
         "echo it's",
+        "git commit -m 'use `gh pr create` or $(gh pr create)'",
+        "gh api repos/o/r/issues/1/comments -f body='createPullRequest'",
+        "# it's a read\ngh api repos/o/r/pulls --jq .",
     ],
 )
 def test_other_commands_are_allowed(repository, command):
