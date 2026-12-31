@@ -172,7 +172,7 @@ class Configuration:
 
     @property
     def anthropic_model(self) -> str:
-        return self.config.get("anthropic_model", "claude-sonnet-5")
+        return self.config.get("anthropic_model", "claude-sonnet-5-6")
 
     @property
     def triage_slope_threshold(self) -> float:
