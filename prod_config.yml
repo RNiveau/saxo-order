@@ -9,6 +9,7 @@ triage_slope_threshold: 1.0
 derivatives_account_id: ""  # Saxo AccountId of the CFD account
 break_even_offset_points: 2
 app_url: https://TODO-set-your-frontend-url  # set to the deployed frontend URL
+long_term_sheet_name: Portefeuille investissement
 currencies_rate:
   usdeur: 0.86
   jpyeur: 0.0061
