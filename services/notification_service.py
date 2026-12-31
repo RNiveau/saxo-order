@@ -99,6 +99,14 @@ class NotificationService:
             slack_text=None,
         )
 
+    def notify_asset_check(self, text: str, asset_found: bool) -> None:
+        self._notify(
+            text=text,
+            channel=SlackChannel.WORKFLOWS,
+            silent=asset_found,
+            slack_text=text,
+        )
+
     def report_error(self, text: str) -> None:
         self._post_to_slack(SlackChannel.ERRORS, text)
 

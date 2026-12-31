@@ -129,6 +129,7 @@ if bot.is_configured("telegram-webhook-secret", "telegram-trader-id"):
         ecr_repository.repository_url,
         workflow_orders_table,
         alert_digests_table,
+        workflows_table,
     )
     pulumi.export("telegram_webhook_url", bot.bot_api(telegram_bot_lambda))
     readable_lambdas.append(telegram_bot_lambda)

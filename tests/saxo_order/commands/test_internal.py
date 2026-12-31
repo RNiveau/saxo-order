@@ -40,7 +40,7 @@ class TestRegisterTelegramWebhook:
         payload = post.call_args.kwargs["json"]
         assert payload["url"] == URL
         assert payload["secret_token"] == SECRET
-        assert payload["allowed_updates"] == ["message"]
+        assert payload["allowed_updates"] == ["message", "callback_query"]
 
     @pytest.mark.parametrize(
         "secret", ["a" * 31, "a" * 257, "a" * 32 + "!", "é" * 32]

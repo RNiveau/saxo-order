@@ -18,27 +18,28 @@ def reader(dynamodb, make_order, make_digest) -> DynamoDBReader:
 @pytest.mark.parametrize(
     "text, has_workflows, has_brief",
     [
-        ("/jour", True, True),
+        ("/today", True, True),
         ("/workflows", True, False),
-        ("/alertes", False, True),
-        ("/jour@my_bot", True, True),
-        (" /Alertes merci", False, True),
+        ("/alerts", False, True),
+        ("/today@my_bot", True, True),
+        (" /Alerts please", False, True),
     ],
 )
 def test_command_content(reader, text, has_workflows, has_brief):
     result = answer(text, reader, NOW)
 
     assert ("DAX breakout" in result) is has_workflows
-    assert ("Brief du" in result) is has_brief
+    assert ("Daily brief" in result) is has_brief
 
 
 @pytest.mark.parametrize(
-    "text", [None, "", "  ", "/start", "jour", "/jour@", "/journal", 12]
+    "text",
+    [None, "", "  ", "/start", "today", "/today@", "/todays", "/jour", 12],
 )
 def test_anything_else_lists_the_commands(reader, text):
     assert answer(text, reader, NOW) == HELP
 
 
 def test_help_names_every_command():
-    for command in ("/jour", "/workflows", "/alertes"):
+    for command in ("/today", "/workflows", "/alerts", "/create"):
         assert command in HELP

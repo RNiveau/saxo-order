@@ -6,6 +6,10 @@ class EmptyResponseException(SaxoException):
     pass
 
 
+class AssetNotFound(SaxoException):
+    """No asset, or several, for a code. The message is meant to be shown."""
+
+
 class OrderOutcomeUnknown(SaxoException):
     pass
 

@@ -21,10 +21,9 @@ from mcp_server.tools.market_request import (
     settle_market,
 )
 from model import AssetType, Candle, MarketName, Provenance, UnitTime
-from model.enum import Exchange
+from model.enum import Exchange, market_name_from_symbol
 from services import candle_source
 from utils.exception import SaxoException
-from utils.helper import market_name_from_symbol
 from utils.logger import Logger
 
 logger = Logger.get_logger("mcp_tools_assets")

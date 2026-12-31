@@ -10,14 +10,21 @@ from typing import Any
 
 from botocore.exceptions import ClientError
 
-from telegram_bot.commands import answer
+from telegram_bot import creation
+from telegram_bot.commands import reply_to
 from telegram_bot.reader import PARIS, DynamoDBReader, create_dynamodb_resource
+from telegram_bot.replies import Reply
+from telegram_bot.writer import DynamoDBWriter
 
 SECRET_HEADER = "x-telegram-bot-api-secret-token"
 SECRET_VARIABLE = "TELEGRAM_WEBHOOK_SECRET"
 TRADER_ID_VARIABLE = "TELEGRAM_TRADER_ID"
 PRIVATE_CHAT = "private"
-UNAVAILABLE = "Service indisponible, réessayez plus tard."
+UNAVAILABLE = "Service unavailable, try again later."
+CLICK_UNAVAILABLE = (
+    "Service unavailable. Press the same button again: "
+    "the workflow will not be created twice."
+)
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -34,23 +41,46 @@ def handler(event: dict[str, Any], _context: Any) -> Response:
         logger.warning("Call rejected: missing or wrong secret")
         return _response(HTTPStatus.FORBIDDEN)
 
-    message = _read_message(event)
+    update = _read_update(event)
+    click = _get_dict(update, "callback_query")
+    message = _get_dict(click or update, "message")
+    sender = _get_dict(click or message, "from")
     trader_id = os.environ.get(TRADER_ID_VARIABLE, "")
-    if not _is_from_trader(message, trader_id):
+    if not _is_from_trader(sender, _get_dict(message, "chat"), trader_id):
         logger.warning("Update ignored: not a private message of the trader")
         return _response(HTTPStatus.OK)
 
+    now = datetime.now(PARIS)
+    reply: Reply | None
     try:
-        text = answer(message.get("text"), _get_reader(), datetime.now(PARIS))
+        if click:
+            reply = creation.click(
+                click.get("data"), message, _get_writer(), now
+            )
+        else:
+            reply = reply_to(message, _get_reader(), now)
     except Exception as e:
         logger.error(f"Command failed: {_describe(e)}")
-        text = UNAVAILABLE
-    return _reply(trader_id, text)
+        reply = Reply(CLICK_UNAVAILABLE if click else UNAVAILABLE)
+    if reply is None:
+        return _response(
+            HTTPStatus.OK,
+            {
+                "method": "answerCallbackQuery",
+                "callback_query_id": click.get("id"),
+            },
+        )
+    return _response(HTTPStatus.OK, reply.to_payload(trader_id))
 
 
 @cache
 def _get_reader() -> DynamoDBReader:
     return DynamoDBReader(create_dynamodb_resource())
+
+
+@cache
+def _get_writer() -> DynamoDBWriter:
+    return DynamoDBWriter(create_dynamodb_resource())
 
 
 def _has_valid_secret(event: dict[str, Any]) -> bool:
@@ -68,7 +98,7 @@ def _has_valid_secret(event: dict[str, Any]) -> bool:
     )
 
 
-def _read_message(event: dict[str, Any]) -> dict[str, Any]:
+def _read_update(event: dict[str, Any]) -> dict[str, Any]:
     body = event.get("body") or ""
     try:
         if event.get("isBase64Encoded"):
@@ -76,17 +106,19 @@ def _read_message(event: dict[str, Any]) -> dict[str, Any]:
         update = json.loads(body)
     except (ValueError, RecursionError):
         return {}
-    message = update.get("message") if isinstance(update, dict) else None
-    return message if isinstance(message, dict) else {}
+    return update if isinstance(update, dict) else {}
 
 
-def _is_from_trader(message: dict[str, Any], trader_id: str) -> bool:
+def _get_dict(source: dict[str, Any], key: str) -> dict[str, Any]:
+    value = source.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def _is_from_trader(
+    sender: dict[str, Any], chat: dict[str, Any], trader_id: str
+) -> bool:
     if not trader_id:
         logger.error(f"{TRADER_ID_VARIABLE} is not configured")
-        return False
-    chat = message.get("chat")
-    sender = message.get("from")
-    if not isinstance(chat, dict) or not isinstance(sender, dict):
         return False
     return (
         chat.get("type") == PRIVATE_CHAT
@@ -100,18 +132,6 @@ def _describe(error: Exception) -> str:
     if isinstance(error, ClientError):
         return f"{name} {error.response.get('Error', {}).get('Code')}"
     return name
-
-
-def _reply(chat_id: str, text: str) -> Response:
-    return _response(
-        HTTPStatus.OK,
-        {
-            "method": "sendMessage",
-            "chat_id": chat_id,
-            "text": text,
-            "link_preview_options": {"is_disabled": True},
-        },
-    )
 
 
 def _response(

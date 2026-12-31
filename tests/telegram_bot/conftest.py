@@ -3,6 +3,8 @@ from decimal import Decimal
 from typing import Any, Callable, Dict, List, Optional
 
 import pytest
+from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
+from botocore.exceptions import ClientError
 
 from telegram_bot.reader import PARIS
 
@@ -30,6 +32,16 @@ class FakeTable:
         )
         return self._page(items, ExclusiveStartKey)
 
+    def put_item(self, Item: Dict[str, Any], ConditionExpression: str) -> None:
+        assert ConditionExpression == "attribute_not_exists(id)"
+        if any(item["id"] == Item["id"] for item in self.items):
+            raise ClientError(
+                {"Error": {"Code": "ConditionalCheckFailedException"}},
+                "PutItem",
+            )
+        stored = TypeSerializer().serialize(Item)
+        self.items.append(TypeDeserializer().deserialize(stored))
+
     def _page(self, items: List[Dict[str, Any]], start: int) -> Dict[str, Any]:
         page: Dict[str, Any] = {"Items": items[start : start + 1]}
         if start + 1 < len(items):
@@ -42,6 +54,7 @@ class FakeDynamoDB:
         self.tables: Dict[str, FakeTable] = {
             "workflow_orders": FakeTable([]),
             "alert_digests": FakeTable([]),
+            "workflows": FakeTable([]),
         }
 
     def Table(self, name: str) -> FakeTable:

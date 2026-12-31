@@ -1,23 +1,22 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version Change: 1.3.0 → 1.4.0
-Action: Added the "Internet-Exposed Bot" exception to Layered Architecture Discipline
+Version Change: 1.4.0 → 1.5.0
+Action: Added the "Language Standards" section to Development Standards
 
-Principles Modified:
-  I. Layered Architecture Discipline
-     ADDED exception: `telegram_bot/` has its own minimal DynamoDB access instead
-       of using `client/`, under explicit conditions
-     ADDED enforcement bullets: conditions checked in code reviews
+Sections Modified:
+  Development Standards
+     ADDED section: "Language Standards" - every user-facing text is in English
+  Quality Gates / Pre-Merge Gates
+     ADDED gate: new or changed user-facing texts are in English
 
 Rationale for Change:
-  - The bot image is reachable from the internet: it must not carry the full
-    DynamoDB client, which can write to every table, nor its dependencies
-  - Approved as a deviation for reading in spec 032 (2026-12-30), extended to
-    creating workflows in spec 033 (2026-12-31, owner request on PR #782)
+  - The Telegram bot answered in French while its notifications and the rest of
+    the application are in English, because no document stated the language
+  - Owner request on PR #783 (2026-12-31)
 
-Previous Version (1.3.0):
-  - Prohibition of assert in production code
+Previous Version (1.4.0):
+  - "Internet-Exposed Bot" exception to Layered Architecture Discipline
 
 Templates Requiring Updates:
   ✅ plan-template.md - Constitution Check section will pick up the change automatically
@@ -25,10 +24,11 @@ Templates Requiring Updates:
   ✅ tasks-template.md - No changes needed
 
 Follow-up TODOs:
-  - None
+  - A few French labels remain in the UI and the API. They must be translated
+    when they are next changed
 
-Rationale for MINOR version (1.4.0):
-  - Material expansion of guidance: a scoped exception, no principle removed
+Rationale for MINOR version (1.5.0):
+  - New section, no principle removed
 -->
 
 # saxo-order Constitution
@@ -158,6 +158,13 @@ Domain models and data structures MUST reflect business reality:
 - **NEVER** implement a plan without human validation
 - Use `EnterPlanMode` for non-trivial implementations requiring architectural decisions
 
+### Language Standards
+
+- **User-facing texts MUST be in English**: UI, API messages, CLI, notifications and Telegram bot, command names included
+- The language used to talk with the maintainer or an AI assistant does not change this rule
+- **Exception - data**: proper names, and values stored in or read from an external system (such as the strategy names of the Google Sheets journal), are kept as they are
+- Existing texts in another language MUST be translated when they are next changed
+
 ### Testing Standards
 
 **Backend Testing:**
@@ -250,6 +257,7 @@ Domain models and data structures MUST reflect business reality:
 **Full-Stack:**
 10. API endpoints tested with actual frontend calls (manual smoke test)
 11. CORS configuration allows frontend origin
+12. New or changed user-facing texts are in English
 
 ### Pre-Deployment Gates
 
@@ -289,4 +297,4 @@ Domain models and data structures MUST reflect business reality:
 - **CLAUDE.md** provides runtime development guidance and implementation patterns
 - When conflict arises, constitution takes precedence; update CLAUDE.md to align
 
-**Version**: 1.4.0 | **Ratified**: 2026-01-09 | **Last Amended**: 2026-12-31
+**Version**: 1.5.0 | **Ratified**: 2026-01-09 | **Last Amended**: 2026-12-31

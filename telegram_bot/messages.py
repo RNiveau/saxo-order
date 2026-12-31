@@ -9,8 +9,7 @@ from model.enum import Conviction, Direction
 from telegram_bot.reader import DIGEST_LOOKBACK_DAYS, PARIS, Item
 
 MAX_MESSAGE_LENGTH = 4096
-
-DIRECTION_LABELS = {Direction.BUY: "Achat", Direction.SELL: "Vente"}
+DATE_FORMAT = "%d/%m/%Y"
 
 
 @dataclass
@@ -90,21 +89,20 @@ def _workflows_section(
     groups: list[TriggerGroup], today: date, kept: int
 ) -> str:
     if not groups:
-        return f"Aucun workflow déclenché aujourd'hui ({_date(today)})."
+        return f"No workflow triggered today ({_date(today)})."
 
     total = sum(len(group.orders) for group in groups)
     lines = [
-        f"⚙️ Workflows déclenchés le {_date(today)} "
-        f"({_plural(total, 'déclenchement')})"
+        f"⚙️ Workflows triggered on {_date(today)} "
+        f"({_plural(total, 'trigger')})"
     ]
     lines.extend(_trigger_line(group) for group in groups[:kept])
     dropped = groups[kept:]
     if dropped:
         dropped_triggers = sum(len(group.orders) for group in dropped)
         lines.append(
-            f"… non affichés car plus anciens : "
-            f"{_plural(len(dropped), 'ligne')} "
-            f"({_plural(dropped_triggers, 'déclenchement')})"
+            f"… {_plural(len(dropped), 'older line')} not shown "
+            f"({_plural(dropped_triggers, 'trigger')})"
         )
     return "\n".join(lines)
 
@@ -114,15 +112,15 @@ def _trigger_line(group: TriggerGroup) -> str:
     count = len(group.orders)
     first_time = _time(group.orders[0])
     when = (
-        f"1 fois à {first_time}"
+        f"once at {first_time}"
         if count == 1
-        else f"{count} fois, de {first_time} à {_time(latest)}"
+        else f"{count} times, from {first_time} to {_time(latest)}"
     )
     return (
-        f"• {_text(latest.get('workflow_name'))} : {_direction(latest)} "
+        f"• {_text(latest.get('workflow_name'))}: {_direction(latest)} "
         f"{_number(latest.get('order_quantity'))} x "
         f"{_text(latest.get('order_code'))} "
-        f"à {_number(latest.get('order_price'))}, {when}"
+        f"at {_number(latest.get('order_price'))}, {when}"
         f"{_dry_run_mark(group)}"
     )
 
@@ -134,7 +132,7 @@ def _dry_run_mark(group: TriggerGroup) -> str:
         return ""
     if dry_runs == count:
         return " [dry run]"
-    return f" [dry run : {dry_runs} sur {count}]"
+    return f" [dry run: {dry_runs} of {count}]"
 
 
 def _brief_section(
@@ -147,44 +145,39 @@ def _brief_section(
 ) -> str:
     if digest is None:
         return (
-            "Aucun brief disponible aujourd'hui ni sur les "
-            f"{DIGEST_LOOKBACK_DAYS} derniers jours."
+            "No brief available today or in the last "
+            f"{DIGEST_LOOKBACK_DAYS} days."
         )
 
     lines = []
     run_date = date.fromisoformat(digest["run_date"])
     if run_date != today:
         lines.append(
-            f"⚠️ Pas de brief aujourd'hui ({_date(today)}). "
-            f"Dernier brief, du {_date(run_date)} :"
+            f"⚠️ No brief today ({_date(today)}). "
+            f"Latest brief, from {_date(run_date)}:"
         )
 
     filtered = len(_assets(digest, Conviction.NOISE))
     lines.append(
-        f"📊 Brief du {_date(run_date)} : "
-        f"{_plural(len(high), 'prioritaire')}, "
-        f"{len(watch)} à surveiller, {_plural(filtered, 'filtré')}"
+        f"📊 Daily brief ({_date(run_date)}): "
+        f"{len(high)} high, "
+        f"{len(watch)} watch, {filtered} filtered"
     )
     if digest.get("fallback_used", False):
-        lines.append("⚠️ Classement de secours : le triage IA a échoué")
+        lines.append("⚠️ Fallback ranking: the AI triage failed")
     if not digest["triaged_assets"]:
-        lines.append("Aucune alerte détectée.")
+        lines.append("No alert detected.")
 
     for asset in high[:kept_high]:
         lines.append(_high_line(asset))
     if kept_high < len(high):
-        lines.append(
-            "… non affichés : "
-            f"{_plural(len(high) - kept_high, 'prioritaire')}"
-        )
+        lines.append(f"… {len(high) - kept_high} high not shown")
 
     if watch:
         names = ", ".join(_name(asset) for asset in watch[:kept_watch])
         dropped = len(watch) - kept_watch
-        hidden = f"… non affichés : {dropped}" if dropped else ""
-        lines.append(
-            "👀 À surveiller : " + " ".join(filter(None, [names, hidden]))
-        )
+        hidden = f"… {dropped} not shown" if dropped else ""
+        lines.append("👀 Watch: " + " ".join(filter(None, [names, hidden])))
     return "\n".join(lines)
 
 
@@ -194,7 +187,7 @@ def _high_line(asset: Item) -> str:
     if patterns:
         line += f" ({patterns})"
     if asset.get("rationale"):
-        line += f" : {_text(asset['rationale'])}"
+        line += f": {_text(asset['rationale'])}"
     return line
 
 
@@ -223,7 +216,7 @@ def _name(asset: Item) -> str:
 def _direction(order: Item) -> str:
     raw = str(order.get("order_direction") or "?")
     try:
-        return DIRECTION_LABELS[Direction.get_value(raw)]
+        return Direction.get_value(raw).value
     except ValueError:
         return raw
 
@@ -241,7 +234,7 @@ def _plural(count: int, noun: str) -> str:
 
 
 def _date(day: date) -> str:
-    return day.strftime("%d/%m/%Y")
+    return day.strftime(DATE_FORMAT)
 
 
 def _time(order: Item) -> str:

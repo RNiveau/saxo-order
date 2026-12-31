@@ -52,6 +52,7 @@ def bot_lambda(
     repository_url: pulumi.Output[str],
     workflow_orders_table: aws.dynamodb.Table,
     alert_digests_table: aws.dynamodb.Table,
+    workflows_table: aws.dynamodb.Table,
 ) -> aws.lambda_.Function:
     config = pulumi.Config()
     log_group = aws.cloudwatch.LogGroup(
@@ -59,7 +60,9 @@ def bot_lambda(
         name=f"/aws/lambda/{FUNCTION_NAME}",
         retention_in_days=30,
     )
-    role = _role(log_group, workflow_orders_table, alert_digests_table)
+    role = _role(
+        log_group, workflow_orders_table, alert_digests_table, workflows_table
+    )
 
     return aws.lambda_.Function(
         "telegram-bot",
@@ -88,6 +91,7 @@ def _role(
     log_group: aws.cloudwatch.LogGroup,
     workflow_orders_table: aws.dynamodb.Table,
     alert_digests_table: aws.dynamodb.Table,
+    workflows_table: aws.dynamodb.Table,
 ) -> aws.iam.Role:
     role = aws.iam.Role(
         "telegram-bot-role",
@@ -120,6 +124,11 @@ def _role(
                         "Effect": "Allow",
                         "Action": "dynamodb:Query",
                         "Resource": alert_digests_table.arn,
+                    },
+                    {
+                        "Effect": "Allow",
+                        "Action": "dynamodb:PutItem",
+                        "Resource": workflows_table.arn,
                     },
                     {
                         "Effect": "Allow",

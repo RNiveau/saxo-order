@@ -2,7 +2,7 @@ import datetime
 from typing import Any, List, Optional
 from zoneinfo import ZoneInfo
 
-from model import Candle, Market, MarketName, UnitTime
+from model import Candle, Market, UnitTime
 from utils.logger import Logger
 
 # Candles are built from 30-minute bars: the first one of the day exists half
@@ -10,15 +10,6 @@ from utils.logger import Logger
 # half an hour after the close. The extra minutes absorb a late scheduled run.
 FIRST_CANDLE_DELAY = datetime.timedelta(minutes=30)
 LAST_CANDLE_DELAY = datetime.timedelta(minutes=45)
-
-US_EXCHANGE_SUFFIXES = (":xnys", ":xnas", ":xase")
-
-
-def market_name_from_symbol(symbol: Optional[str]) -> MarketName:
-    code = (symbol or "").lower()
-    if code.endswith(US_EXCHANGE_SUFFIXES):
-        return MarketName.US
-    return MarketName.EU
 
 
 def to_float(value: Any) -> Optional[float]:

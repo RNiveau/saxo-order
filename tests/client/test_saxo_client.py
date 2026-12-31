@@ -25,6 +25,7 @@ from model import (
 from tests.utils.configuration import MockConfiguration
 from utils.configuration import Configuration
 from utils.exception import (
+    AssetNotFound,
     EmptyResponseException,
     OrderOutcomeUnknown,
     SaxoException,
@@ -384,6 +385,16 @@ class TestResilience:
 
         no_backoff.assert_awaited_once_with(4)
         blocking_sleep.assert_not_called()
+
+    @pytest.mark.parametrize("symbols", [[], ["ITPA:xpar"], ["ITP:xpar"] * 2])
+    async def test_get_asset_without_a_single_match(self, symbols):
+        def handler(request: httpx.Request) -> httpx.Response:
+            data = [{"Symbol": symbol} for symbol in symbols]
+            return httpx.Response(200, json={"Data": data})
+
+        async with build_client(handler) as client:
+            with pytest.raises(AssetNotFound):
+                await client.get_asset("ITP:xpar")
 
     async def test_get_asset_is_cached(self):
         calls = []

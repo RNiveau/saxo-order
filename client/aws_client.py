@@ -815,6 +815,38 @@ class DynamoDBClient(AwsClient):
             raise RuntimeError("Failed to persist workflow")
 
     @_dynamo_operation
+    async def resolve_asset_check(
+        self, workflow_id: str, asset_found: bool
+    ) -> bool:
+        """End the pending asset check, disabling the workflow when its asset
+        does not exist. Returns False when the workflow no longer waits for a
+        check: it was edited or deleted meanwhile."""
+        update: Dict[str, Any] = {
+            "UpdateExpression": "REMOVE asset_check_pending",
+        }
+        if not asset_found:
+            update = {
+                "UpdateExpression": (
+                    "SET #enable = :disabled REMOVE asset_check_pending"
+                ),
+                "ExpressionAttributeNames": {"#enable": "enable"},
+                "ExpressionAttributeValues": {":disabled": False},
+            }
+        table = await self._get_table("workflows")
+        try:
+            await table.update_item(
+                Key={"id": workflow_id},
+                ConditionExpression="attribute_exists(asset_check_pending)",
+                **update,
+            )
+        except ClientError as e:
+            code = e.response.get("Error", {}).get("Code")
+            if code != "ConditionalCheckFailedException":
+                raise
+            return False
+        return True
+
+    @_dynamo_operation
     async def delete_workflow(self, workflow_id: str) -> None:
         table = await self._get_table("workflows")
         response = await table.delete_item(Key={"id": workflow_id})

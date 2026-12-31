@@ -53,7 +53,7 @@ services:
       - saxo-network
 
   # The Telegram bot in its Lambda image, with the local runtime emulator.
-  # It reads the real tables. Kept out of `docker compose up` by its profile:
+  # It reads the real tables, and creates workflows in them. Kept out of `docker compose up` by its profile:
   #
   #   docker compose --profile bot up --build bot
   #
