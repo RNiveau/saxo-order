@@ -1,7 +1,7 @@
 import asyncio
 import logging
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple, Union
+from datetime import date, datetime, time
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import httpx
 from cachetools import LRUCache, TTLCache
@@ -1040,16 +1040,32 @@ class SaxoClient:
 
         return data
 
-    async def is_day_open(
-        self, saxo_uic: str, asset_type: str, date: datetime
-    ) -> bool:
-        end_of_day = date.replace(hour=23, minute=59, second=0, microsecond=0)
+    async def get_trading_days(
+        self, saxo_uic: str, asset_type: str, start: date, end: date
+    ) -> Set[date]:
+        """Days on which the asset was quoted, from start to end included.
+
+        Raises ValueError when the history does not go back to start: a day
+        without quote could then not be told from a closed one.
+        """
+        if start > end:
+            return set()
+        # At most one daily candle a day, and a week of margin: each page of
+        # get_historical_data repeats the last candle of the previous one
+        count = (end - start).days + 7
         data = await self.get_historical_data(
-            saxo_uic, asset_type, 1440, 1, end_of_day
+            saxo_uic,
+            asset_type,
+            1440,
+            count,
+            datetime.combine(end, time(23, 59)),
         )
-        if len(data) == 0:
-            return False
-        return data[0]["Time"].day == date.day
+        days = {candle["Time"].date() for candle in data}
+        if not days or min(days) > start:
+            raise ValueError(
+                f"No daily candles back to {start} for {saxo_uic} {asset_type}"
+            )
+        return {day for day in days if start <= day <= end}
 
     def _check_order_response(
         self, response: httpx.Response, payload: Dict[str, Any]

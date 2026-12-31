@@ -9,6 +9,17 @@ from model.workflow import IndicatorInclined, Point
 from utils.exception import SaxoException
 
 
+def quote_every_day_but(*closed_days):
+    async def _get_trading_days(_saxo_uic, _asset_type, start, end):
+        days = (
+            start + datetime.timedelta(days=n)
+            for n in range((end - start).days + 1)
+        )
+        return {day for day in days if day not in closed_days}
+
+    return _get_trading_days
+
+
 @pytest.fixture
 def saxo_client(mocker):
     """A Saxo client whose market is open every day."""
@@ -17,7 +28,7 @@ def saxo_client(mocker):
         "Identifier": "123",
         "AssetType": "Stock",
     }
-    client.is_day_open.return_value = True
+    client.get_trading_days.side_effect = quote_every_day_but()
     return client
 
 
@@ -188,13 +199,10 @@ class TestInclinedWorkflow:
             "Identifier": "456",
             "AssetType": "Stock",
         }
-        closed_dates = {
-            datetime.datetime(2026, 4, 3),
-            datetime.datetime(2026, 4, 6),
-            datetime.datetime(2026, 5, 1),
-        }
-        saxo_client.is_day_open.side_effect = (
-            lambda saxo_uic, asset_type, date: date not in closed_dates
+        saxo_client.get_trading_days.side_effect = quote_every_day_but(
+            datetime.date(2026, 4, 3),
+            datetime.date(2026, 4, 6),
+            datetime.date(2026, 5, 1),
         )
 
         workflow = InclinedWorkflow(saxo_client, "test")
@@ -214,6 +222,36 @@ class TestInclinedWorkflow:
         await workflow.init_workflow(indicator, candles)
 
         assert workflow.indicator_value == pytest.approx(63.79, abs=0.01)
+
+    async def test_no_trading_day_between_the_points(
+        self, workflow, saxo_client, make_indicator, freeze_now, candle
+    ):
+        saxo_client.get_trading_days.side_effect = quote_every_day_but(
+            datetime.date(2026, 12, 25)
+        )
+        indicator = make_indicator(
+            datetime.datetime(2026, 12, 24),
+            100.0,
+            datetime.datetime(2026, 12, 25),
+            101.0,
+        )
+        freeze_now(datetime.datetime(2026, 12, 29))
+
+        with pytest.raises(ValueError, match="No trading day of test"):
+            await workflow.init_workflow(indicator, [candle])
+
+    async def test_points_in_the_wrong_order(
+        self, workflow, make_indicator, candle
+    ):
+        indicator = make_indicator(
+            datetime.datetime(2026, 3, 2),
+            100.0,
+            datetime.datetime(2026, 1, 5),
+            101.0,
+        )
+
+        with pytest.raises(ValueError, match="must be after"):
+            await workflow.init_workflow(indicator, [candle])
 
     async def test_descending_line(
         self, workflow, make_indicator, freeze_now, candle

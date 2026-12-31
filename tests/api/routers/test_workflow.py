@@ -1,3 +1,4 @@
+import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -254,7 +255,9 @@ class TestInclinedWorkflowCurrentValue:
             "Identifier": 123,
             "AssetType": "Stock",
         }
-        mock.is_day_open.return_value = True
+        mock.get_trading_days.return_value = {
+            datetime.date(2024, 1, day) for day in range(1, 9)
+        }
         app.dependency_overrides[get_saxo_client] = lambda: mock
         yield mock
         app.dependency_overrides.pop(get_saxo_client, None)
@@ -272,7 +275,7 @@ class TestInclinedWorkflowCurrentValue:
 
         with patch(
             "api.routers.workflow.get_date_utc0",
-            return_value=__import__("datetime").datetime(2024, 1, 8),
+            return_value=datetime.datetime(2024, 1, 8, tzinfo=datetime.UTC),
         ):
             response = client.get("/api/workflow/asset?code=DAX.I")
 

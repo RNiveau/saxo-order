@@ -50,9 +50,8 @@ PREVIOUS_SUMMARY = "⚠️ Do not use the previous summary any more."
 
 CODE_PATTERN = re.compile(r"[A-Za-z0-9._/-]{1,30}(:[A-Za-z0-9_]{2,10})?")
 NUMBER_PATTERN = re.compile(r"[0-9]{1,9}([.,][0-9]{1,6})?")
-# The engine asks Saxo about each weekday of the line, twice, at every run:
-# a longer line could use up the time of the whole run.
-MAX_POINT_AGE = timedelta(days=365)
+# About 1,200 weekdays: an older date is most likely a mistyped year
+MAX_POINT_AGE = timedelta(days=1680)
 TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 UNUSED_SPREAD = Decimal(1)
 

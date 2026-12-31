@@ -13,6 +13,7 @@ from model import (
     SignalStrength,
     UnitTime,
 )
+from model.workflow import Point
 from services.indicator_service import (
     COMBO_MIN_CANDLES,
     COMBO_SETTINGS,
@@ -29,16 +30,20 @@ from services.indicator_service import (
     double_top,
     exponentiel_mobile_average,
     find_linear_function,
+    inclined_line_value,
     is_far_from_levels,
     is_price_within_bands,
     macd0lag,
     mm7_break,
     mm50_touch,
     mm200_touch,
-    number_of_day_between_dates,
     slope_percentage,
 )
 from utils.exception import SaxoException
+
+
+def _day(text: str) -> datetime.datetime:
+    return datetime.datetime.fromisoformat(text)
 
 
 def _make_candles(closes: List[float]) -> List[Candle]:
@@ -574,46 +579,58 @@ class TestIndicatorService:
             )
         assert average_true_range(candles, period) == expected
 
-    async def test_number_of_day_between_dates(self, mocker):
+    @pytest.mark.parametrize(
+        "x1, x2, now",
+        [
+            ("2026-01-29", "2026-02-12", "2026-02-27T10:01"),
+            ("2026-01-29", "2026-01-30", "2026-01-30T05:01"),
+            # From and to a closed day
+            ("2026-04-03", "2026-04-06", "2026-05-01T16:31"),
+            # From and to a weekend
+            ("2026-01-31", "2026-03-01", "2026-05-03T16:31"),
+            # Second point after today
+            ("2026-01-29", "2026-08-03", "2026-06-15T09:31"),
+        ],
+    )
+    async def test_inclined_line_value_counts_days_one_by_one(
+        self, mocker, x1, x2, now
+    ):
+        """The result must be the one of a day by day count."""
+        closed = {
+            datetime.date(2026, 4, 3),
+            datetime.date(2026, 4, 6),
+            datetime.date(2026, 5, 1),
+        }
+        first, second = Point(_day(x1), 100.0), Point(_day(x2), 107.0)
+        today = datetime.datetime.fromisoformat(now)
+
+        def is_open(day: datetime.datetime) -> bool:
+            # Quoted on Sunday too, like some CFDs
+            return day.date() not in closed and day.date() <= today.date()
+
+        def count(start, end) -> int:
+            open_days = 0
+            while start < end:
+                start += datetime.timedelta(days=1)
+                if start.weekday() < 5 and is_open(start):
+                    open_days += 1
+            return open_days
+
         client = mocker.Mock(spec=SaxoClient)
-        client.is_day_open.side_effect = (
-            lambda saxo_uic, asset_type, date: True
-        )
-        assert (
-            await number_of_day_between_dates(
-                client,
-                "",
-                "",
-                datetime.datetime(2024, 6, 20),
-                datetime.datetime(2024, 6, 21),
-            )
-            == 1
-        )
+        client.get_asset.return_value = {"Identifier": 1, "AssetType": "Stock"}
+        client.get_trading_days.return_value = {
+            day.date()
+            for n in range((today - first.x).days + 1)
+            if is_open(day := first.x + datetime.timedelta(days=n))
+        }
 
-        assert (
-            await number_of_day_between_dates(
-                client,
-                "",
-                "",
-                datetime.datetime(2024, 6, 20),
-                datetime.datetime(2024, 7, 1),
-            )
-            == 7
-        )
-
-        client.is_day_open.side_effect = (
-            lambda saxo_uic, asset_type, date: date.weekday() != 0
-        )
-
-        assert (
-            await number_of_day_between_dates(
-                client,
-                "",
-                "",
-                datetime.datetime(2024, 6, 20),
-                datetime.datetime(2024, 9, 11),
-            )
-            == 47
+        if count(first.x, second.x) == 0:
+            with pytest.raises(ValueError, match="No trading day"):
+                await inclined_line_value(client, "ITP", first, second, today)
+            return
+        value = await inclined_line_value(client, "ITP", first, second, today)
+        assert value == pytest.approx(
+            100 + 7 * count(first.x, today) / count(first.x, second.x)
         )
 
     def test_find_linear_function(self):

@@ -13,6 +13,7 @@ from model import (
     SignalStrength,
     UnitTime,
 )
+from model.workflow import Point
 from utils.exception import SaxoException
 from utils.logger import Logger
 
@@ -808,20 +809,30 @@ def double_inside_bar(candles: List[Candle]) -> bool:
     return inside_bar(candles) and inside_bar(candles[1:])
 
 
-async def number_of_day_between_dates(
+async def inclined_line_value(
     saxo_client: SaxoClient,
-    saxo_uic: str,
-    asset_type: str,
-    date1: datetime.datetime,
-    date2: datetime.datetime,
-) -> int:
-    diff = 0
-    if date1 > date2:
-        return 0
-    while date1 < date2:
-        date1 += datetime.timedelta(days=1)
-        if date1.weekday() < 5 and await saxo_client.is_day_open(
-            saxo_uic=saxo_uic, asset_type=asset_type, date=date1
-        ):
-            diff += 1
-    return diff
+    index_code: str,
+    x1: Point,
+    x2: Point,
+    now: datetime.datetime,
+) -> float:
+    """Value today of the line drawn through two points, on an axis that only
+    counts the weekdays on which the market was open."""
+    start, middle, today = x1.x.date(), x2.x.date(), now.date()
+    if middle <= start:
+        raise ValueError(
+            f"The second point ({middle}) must be after the first ({start})"
+        )
+    asset = await saxo_client.get_asset(index_code)
+    trading_days = await saxo_client.get_trading_days(
+        asset["Identifier"], asset["AssetType"], start, today
+    )
+    elapsed = [
+        day for day in trading_days if day > start and day.weekday() < 5
+    ]
+    x1_to_x2 = sum(day <= middle for day in elapsed)
+    if x1_to_x2 == 0:
+        raise ValueError(
+            f"No trading day of {index_code} between {start} and {middle}"
+        )
+    return apply_linear_function(0, x1.y, x1_to_x2, x2.y, len(elapsed))
