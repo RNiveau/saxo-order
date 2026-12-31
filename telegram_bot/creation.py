@@ -51,8 +51,9 @@ US_COUNTRY_CODES = ("xnys", "xnas", "xase")
 CODE_PATTERN = re.compile(r"[A-Za-z0-9._/-]{1,30}(:[A-Za-z0-9_]{2,10})?")
 NUMBER_PATTERN = re.compile(r"[0-9]{1,9}([.,][0-9]{1,6})?")
 DATE_FORMAT = "%d/%m/%Y"
-# The engine asks Saxo about each day of the line, at every run
-MAX_POINT_AGE_YEARS = 5
+# The engine asks Saxo about each weekday of the line, twice, at every run:
+# a longer line could use up the time of the whole run.
+MAX_POINT_AGE = timedelta(days=365)
 TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 UNUSED_SPREAD = Decimal(1)
 
@@ -548,10 +549,10 @@ def _day(text: str, today: date) -> date:
         ) from None
     if day > today:
         raise InvalidInput("Les dates ne peuvent pas être dans le futur.")
-    if day.year < today.year - MAX_POINT_AGE_YEARS:
+    if day < today - MAX_POINT_AGE:
         raise InvalidInput(
             f"Date trop ancienne : {text[:30]} "
-            f"({MAX_POINT_AGE_YEARS} ans au maximum)"
+            f"({MAX_POINT_AGE.days} jours au maximum)"
         )
     return day
 

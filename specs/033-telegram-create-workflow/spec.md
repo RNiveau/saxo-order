@@ -31,7 +31,7 @@ The trader reads charts on the phone, but can only create a workflow on the PC, 
 - **Deduced**: buy gives `above`, `higher`, `buy`; sell gives `below`, `lower`, `sell`. Close and trigger units are H1. US market is set for `:xnys`, `:xnas` and `:xase`, or by the button. The name follows the UI's suggestion (`BUY ZONE H1 GER40.I`).
 - **Defaults**: enabled, dry run off (unlike the UI, where it is on; it only adds a mark to the alert), no end date, no element. The engine ignores the spread for combo and zone, but the API requires one: 1 is stored.
 - **Country code**: never guessed. Any other one can be typed (`SAP:xetr`). A missing one means neither Binance nor an error.
-- **Numbers**: comma or point as decimal separator, all strictly positive. Dates are `DD/MM/YYYY`, not in the future, at most 5 calendar years back, and with at least one weekday between them; the two points are put in chronological order. Invalid input gets the reason and the expected format, and can be corrected by replying again.
+- **Numbers**: comma or point as decimal separator, all strictly positive. Dates are `DD/MM/YYYY`, not in the future, at most 365 days back (the engine makes two Saxo calls per weekday of the line at every run), and with at least one weekday between them; the two points are put in chronological order. Invalid input gets the reason and the expected format, and can be corrected by replying again.
 
 ## Decisions
 
