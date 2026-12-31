@@ -1,4 +1,11 @@
 encryptionsalt: v1:F5yQisLV6ao=:v1:5ya44HSlB/bfsy/d:Qt8KPAe2cxwkWREoDgDQTbccQtZlwg==
 config:
   aws:region: eu-west-1
-  k-order:image-tag: "1788126578"
+  k-order:image-tag: "1798669264"
+  k-order:telegram-webhook-secret:
+    secure: v1:QoepG1qR32ikN/kU:MjeIt77AoA8Yge/IW0hU8V/3s7WzlPxotzskeEtjjiU6sFGmltzkisktyKqVdHdjlQixueFiMDQ2fvdlTzWucGQRmzXmYSKVZcoi63tSgtc=
+  k-order:telegram-trader-id:
+    secure: v1:dgSeTY53zlKxCCAk:TSiVmrcm+2ve6rMocqG9Ua431AUcO3zuYCc=
+  k-order:budget-email:
+    secure: v1:aOWgUA8fW24BBBgP:znlxnhlEFcjxzTAwEd4sef7iB1UQ4dlfSj5e86LZT78cSn2sLzyW
+  k-order:budget-amount-usd: "10"
