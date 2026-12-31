@@ -819,6 +819,10 @@ async def inclined_line_value(
     """Value today of the line drawn through two points, on an axis that only
     counts the weekdays on which the market was open."""
     start, middle, today = x1.x.date(), x2.x.date(), now.date()
+    if middle <= start:
+        raise ValueError(
+            f"The second point ({middle}) must be after the first ({start})"
+        )
     asset = await saxo_client.get_asset(index_code)
     trading_days = await saxo_client.get_trading_days(
         asset["Identifier"], asset["AssetType"], start, today

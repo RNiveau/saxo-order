@@ -1050,8 +1050,9 @@ class SaxoClient:
         """
         if start > end:
             return set()
-        # At most one daily candle a day: enough of them to reach start
-        count = (end - start).days + 1
+        # At most one daily candle a day, and a week of margin: each page of
+        # get_historical_data repeats the last candle of the previous one
+        count = (end - start).days + 7
         data = await self.get_historical_data(
             saxo_uic,
             asset_type,

@@ -275,7 +275,7 @@ class TestInclinedWorkflowCurrentValue:
 
         with patch(
             "api.routers.workflow.get_date_utc0",
-            return_value=datetime.datetime(2024, 1, 8),
+            return_value=datetime.datetime(2024, 1, 8, tzinfo=datetime.UTC),
         ):
             response = client.get("/api/workflow/asset?code=DAX.I")
 

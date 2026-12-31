@@ -240,6 +240,19 @@ class TestInclinedWorkflow:
         with pytest.raises(ValueError, match="No trading day of test"):
             await workflow.init_workflow(indicator, [candle])
 
+    async def test_points_in_the_wrong_order(
+        self, workflow, make_indicator, candle
+    ):
+        indicator = make_indicator(
+            datetime.datetime(2026, 3, 2),
+            100.0,
+            datetime.datetime(2026, 1, 5),
+            101.0,
+        )
+
+        with pytest.raises(ValueError, match="must be after"):
+            await workflow.init_workflow(indicator, [candle])
+
     async def test_descending_line(
         self, workflow, make_indicator, freeze_now, candle
     ):

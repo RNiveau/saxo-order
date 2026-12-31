@@ -284,7 +284,11 @@ class TestSaxoClient:
 
 class TestTradingDays:
     @staticmethod
-    def _saxo(first_day: datetime.date, closed: List[datetime.date]):
+    def _saxo(
+        first_day: datetime.date,
+        closed: List[datetime.date],
+        weekdays: int = 5,
+    ):
         """Answers like Saxo: the last candles up to the requested time."""
         requests: List[httpx.Request] = []
 
@@ -295,7 +299,7 @@ class TestTradingDays:
             while day >= first_day and len(candles) < int(
                 request.url.params["Count"]
             ):
-                if day.weekday() < 5 and day not in closed:
+                if day.weekday() < weekdays and day not in closed:
                     candles.append({"Time": f"{day}T00:00:00.000000Z"})
                 day -= datetime.timedelta(days=1)
             return httpx.Response(200, json={"Data": candles})
@@ -320,8 +324,9 @@ class TestTradingDays:
         assert holiday not in days
         assert len(days) == 781
 
-    async def test_longer_period_misses_no_day(self):
-        handler, requests = self._saxo(datetime.date(2010, 1, 1), [])
+    @pytest.mark.parametrize("weekdays, expected", [(5, 1201), (7, 1681)])
+    async def test_longer_period_misses_no_day(self, weekdays, expected):
+        handler, requests = self._saxo(datetime.date(2010, 1, 1), [], weekdays)
 
         async with build_client(handler) as client:
             days = await client.get_trading_days(
@@ -332,7 +337,7 @@ class TestTradingDays:
             )
 
         assert len(requests) == 2
-        assert len(days) == 1201
+        assert len(days) == expected
 
     @pytest.mark.parametrize("start", [1, 2, 3, 4, 5])
     async def test_period_starting_on_a_closed_day(self, start):
