@@ -100,6 +100,25 @@ curl -s http://127.0.0.1:9000/2015-03-31/functions/function/invocations -d '{
 
 A wrong secret gives a 403, another id an empty 200.
 
+## Reading the Lambda logs with Claude Code
+
+On the PC, Claude Code can query the logs of the workflows, alerting, snapshot and bot Lambdas through the [CloudWatch MCP server](https://awslabs.github.io/mcp/servers/cloudwatch-mcp-server), declared in `.mcp.json`. The logs of `refresh_token` are left out, since it handles the Saxo tokens.
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then download the server once with `uvx awslabs.cloudwatch-mcp-server@0.3.2 </dev/null` (about 400 MB).
+2. Run `./deploy.sh`, which creates the read-only role `k-order-logs-reader`, then print its ARN with `(cd pulumi && pulumi stack output logs_reader_role_arn)`.
+3. Add this profile to `~/.aws/config`. `source_profile` is the profile used to deploy, which must be allowed to assume roles:
+
+   ```ini
+   [profile saxo-logs]
+   role_arn = <the ARN of step 2>
+   source_profile = default
+   region = eu-west-1
+   ```
+4. Check it with `aws sts get-caller-identity --profile saxo-logs`: the ARN must contain `k-order-logs-reader`.
+5. Open Claude Code in the project and approve the `cloudwatch-logs` server.
+
+Only the log query tools work: the role has no access to metrics or alarms. **Almost every tool accepts another AWS profile, which would bypass this role: refuse any call with `profile_name`, and do not choose "don't ask again" for these tools.** Each query is billed by the amount of logs scanned.
+
 ## Binance
 
 ### Available commands
