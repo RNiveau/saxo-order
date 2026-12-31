@@ -27,14 +27,23 @@ You are given a commit, its base and, unless the change is on the Light track, t
 1. Bugs: wrong results, lost or duplicated data, unhandled failures, races, wrong assumptions about an external API
 2. Money and security: an order that could be wrong or sent twice, secrets, permissions, logs, untrusted input
 3. The spec: each acceptance criterion met, partly met or not met, and anything added that it does not ask for
-4. Violations of the constitution or of `CLAUDE.md`
-5. Missing tests for a behaviour that matters
+4. Duplicates: see "Reuse" below
+5. Violations of the constitution or of `CLAUDE.md`
+6. Missing tests for a behaviour that matters
 
 Trace or reproduce each finding before reporting it, and drop what you cannot support. Say when something depends on an external service you could not check. Skip style nits.
 
+## Reuse
+
+For every enum, constant, label table, class and helper that the change adds, search the whole repository for an equivalent, starting with `model/`, `utils/`, `services/`, `api/` and `client/`. Search by meaning, not only by name: the values, the labels and the types it handles.
+
+- List every addition in the report, with the closest existing code and your conclusion. An addition you did not search for must be listed as such
+- An unjustified duplicate is at least "should fix"
+- A copy is justified when the existing code cannot be imported there, such as in the image of the Telegram bot (`Dockerfile.bot`). Check that this is true, and that a test keeps both in step when they must match
+
 ## Report
 
-Give the findings by severity (blocking, should fix, minor), each with `file:line`, the concrete failure scenario, how you verified it and a suggested fix. Then list the acceptance criteria.
+Give the findings by severity (blocking, should fix, minor), each with `file:line`, the concrete failure scenario, how you verified it and a suggested fix. Then list the additions compared with what exists, and the acceptance criteria.
 
 Request changes when there is at least one "blocking" or "should fix" finding. Minor findings alone do not prevent an approval.
 
