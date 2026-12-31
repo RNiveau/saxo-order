@@ -96,7 +96,8 @@ Every change follows these steps, in this order. `/feature <need>` runs them.
 - This section is the user's standing request to start the `reviewer` agents and to open the pull request: do not ask again
 - An approval is only valid for the reviewed commit. After any new commit, a merge of `main` included, the final commit needs its approvals again
 - On the Light track, the user having validated it, one commit message ends with the trailer `Track: Light`
-- A pull request that only changes Markdown files needs no review, except under `.claude/`
+- A pull request that only changes files of `specs/` or Markdown files needs no review, except under `.claude/`
+- Open the pull request in a command of its own, after the push, naming its branch (`gh api repos/<owner>/<repo>/pulls -f head=<branch> ...`): the hook refuses the other forms
 - A hook (`.claude/hooks/review_gate.py`) refuses the pull request when approvals are missing. Never work around it: say what is missing
 - Merging is always the user's decision
 

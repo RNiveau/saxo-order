@@ -15,7 +15,7 @@ Follow the "Development Flow" of `CLAUDE.md` for this need, in order. Never skip
 3. **Implement**: write the code and its tests, run every check of the CI, then commit and push the branch. On the Light track, one commit message must end with the trailer `Track: Light`.
 4. **First review**: start a `reviewer` agent with the commit, its base and the spec path (or the plan). Fix what it reports, commit, and ask the same agent to review the new commit, until it approves.
 5. **Second review** (not on the Light track): start a new `reviewer` agent. Give it the same inputs and nothing else: not that a review took place, nor what it found. If it requests changes, fix them, then have the new commit approved by two reviewers, at least one of them new.
-6. **Pull request**: open it with a short summary of the reviews: what they found, what was fixed, what was left and why.
+6. **Pull request**: open it, in a command of its own that names the branch, with a short summary of the reviews: what they found, what was fixed, what was left and why.
 
 When you disagree with a finding, explain why to the reviewer that made it and let it decide. After three rounds without an approval, stop and ask the user.
 

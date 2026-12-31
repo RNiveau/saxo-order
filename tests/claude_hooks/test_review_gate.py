@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -65,6 +66,7 @@ class Repository:
     ) -> None:
         self.run(
             "record",
+            hook_event_name="SubagentStop",
             agent_type=agent_type,
             agent_id=agent,
             last_assistant_message=(
@@ -135,6 +137,7 @@ def test_light_track_needs_one_review(repository):
     "path, reviewed",
     [
         ("specs/034-x/spec.md", False),
+        ("specs/034-créer/contracts/a.yaml", False),
         ("CLAUDE.md", False),
         (".claude/agents/reviewer.md", True),
         ("config.yml", True),
@@ -150,47 +153,107 @@ def test_only_a_reviewer_verdict_counts(repository):
     commit = repository.push("app.py", "fix: x\n\nTrack: Light")
 
     repository.review(commit, agent_type="general-purpose")
-    repository.run(
-        "record",
-        agent_type="reviewer",
-        agent_id="a1",
-        last_assistant_message="VERDICT: APPROVED",
-    )
 
     assert "0 approval(s)" in repository.refusal()
+
+
+def _handback(repository: Repository, message: str) -> str:
+    return repository.run(
+        "record",
+        hook_event_name="PreToolUse",
+        agent_type="reviewer",
+        agent_id="a1",
+        tool_name="SubagentHandback",
+        tool_input={"message": message},
+    )
+
+
+def _stop(repository: Repository, message: str, **event: Any) -> str:
+    return repository.run(
+        "record",
+        hook_event_name="SubagentStop",
+        agent_type="reviewer",
+        agent_id="a1",
+        last_assistant_message=message,
+        **event,
+    )
 
 
 def test_verdict_given_through_the_handback_tool(repository):
     commit = repository.push("app.py", "fix: x\n\nTrack: Light")
 
-    repository.run(
-        "record",
-        agent_type="reviewer",
-        agent_id="a1",
-        tool_name="SubagentHandback",
-        tool_input={
-            "message": f"**COMMIT:** `{commit}`\n**VERDICT:** APPROVED"
-        },
+    refused = _handback(repository, "VERDICT: APPROVED (minor only)")
+    assert "Verdict not recorded" in refused and "deny" in refused
+    assert not _handback(
+        repository, f"**COMMIT:** `{commit}`\n**VERDICT:** APPROVED"
     )
+    assert not _stop(repository, "Report delivered.")
 
     assert repository.refusal() is None
+
+
+def test_reviewer_without_verdict_is_asked_once(repository):
+    assert json.loads(_stop(repository, "All good"))["decision"] == "block"
+    assert not _stop(repository, "All good", stop_hook_active=True)
+
+
+def test_simultaneous_verdicts_are_all_kept(repository):
+    commit = repository.push("app.py")
+
+    with ThreadPoolExecutor() as pool:
+        list(
+            pool.map(
+                lambda n: repository.review(commit, f"a{n}"),
+                range(8),
+            )
+        )
+
+    reviews = repository.path / ".git" / "claude-reviews.json"
+    assert len(json.loads(reviews.read_text())) == 8
 
 
 @pytest.mark.parametrize(
     "command",
     [
         CREATE,
-        "cd /x && gh api -X POST 'repos/o/r/pulls' --input body.json",
         "gh api repos/o/r/pulls \\\n  -F body=@pr.md -f head=o:feature",
-        "gh pr create --title t --head feature",
-        "gh pr create --fill",
-        "curl -d @b.json https://api.github.com/repos/o/r/pulls",
+        "gh api -H 'Accept: application/json' repos/o/r/pulls -f head=feature",
+        "gh api repos/$REPO/pulls --method=POST -f head=feature",
+        "gh api -X GET repos/o/r/pulls; gh api repos/o/r/pulls -fhead=feature",
+        "cat > b.md <<'E'\nIt's done\nE\n" + CREATE,
+        "URL=$(gh pr create --fill --head feature)",
+        "gh -R o/r pr create --body 'a head=main b' --head=feature",
+        "GH_TOKEN=x gh pr create --title t -H feature",
     ],
 )
-def test_ways_to_open_a_pull_request(repository, command):
-    repository.push("app.py")
+@pytest.mark.parametrize("current_branch", ["main", "feature"])
+def test_ways_to_open_a_pull_request(repository, command, current_branch):
+    commit = repository.push("app.py")
+    repository.git("checkout", "-q", current_branch)
 
     assert "0 approval(s) out of 2" in repository.refusal(command)
+    repository.review(commit, "a1")
+    repository.review(commit, "a2")
+    assert repository.refusal(command) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr create --fill",
+        "gh api repos/o/r/pulls --input body.json",
+        "curl -d @b.json https://api.github.com/repos/o/r/pulls",
+        "gh api graphql -f query='mutation { createPullRequest(input: 1) }'",
+        "git push origin feature && " + CREATE,
+        "gh pr create --head feature --title 'a",
+    ],
+)
+def test_unclear_ways_are_always_refused(repository, command):
+    commit = repository.push("app.py")
+    repository.review(commit, "a1")
+    repository.review(commit, "a2")
+
+    assert "alone" in repository.refusal(command)
 
 
 @pytest.mark.parametrize(
@@ -198,10 +261,17 @@ def test_ways_to_open_a_pull_request(repository, command):
     [
         "git push -u origin feature",
         "gh api 'repos/o/r/pulls?state=open'",
-        "gh api repos/o/r/pulls --jq '.[].number'",
+        "gh api repos/o/r/pulls --jq '.[].number' | cut -d, -f1",
+        "gh api repos/o/r/pulls | grep -F feature",
         "gh api -X GET repos/o/r/pulls -f state=open",
         "gh api -X PATCH repos/o/r/pulls/12 -f title=t",
         "gh api repos/o/r/pulls/12/comments -f body=x",
+        "curl -fsS https://api.github.com/repos/o/r/pulls",
+        "git commit -m 'docs: explain gh pr create'",
+        "git commit -F - <<'E'\nIt's gh pr create\nE",
+        "grep -rn 'gh pr create' .claude",
+        "gh pr create --help",
+        "echo it's",
     ],
 )
 def test_other_commands_are_allowed(repository, command):
@@ -218,6 +288,10 @@ def test_github_connector(repository):
     )
 
     assert "0 approval(s) out of 2" in refusal
+    assert (
+        repository._refusal("mcp__github__create_pull_request_review", {})
+        is None
+    )
 
 
 def test_unpushed_branch_is_refused(repository):
@@ -226,13 +300,19 @@ def test_unpushed_branch_is_refused(repository):
     assert "refused" in repository.refusal()
 
 
-def test_unpushed_commit_does_not_count(repository):
-    repository.push("app.py")
-    local = repository.commit("app.py")
-    repository.review(local, "a1")
-    repository.review(local, "a2")
+def test_unpushed_commit_is_refused(repository):
+    commit = repository.push("app.py")
+    repository.review(commit, "a1")
+    repository.review(commit, "a2")
+    repository.commit("app.py")
 
-    assert "0 approval(s)" in repository.refusal()
+    assert "not pushed" in repository.refusal()
+
+
+def test_branch_without_change_is_refused(repository):
+    repository.git("push", "-q", "origin", "feature")
+
+    assert "changes nothing" in repository.refusal()
 
 
 def test_reviews_are_shared_with_worktrees(repository, tmp_path):
