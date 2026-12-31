@@ -142,8 +142,8 @@ def record(event: dict[str, Any]) -> None:
 
 
 def without_inert_text(text: str) -> str:
-    """Drop the comments, and what looks like a command substitution between
-    single quotes, where the shell runs nothing."""
+    """Drop the comments, and the `$` and backticks that run nothing because
+    they are escaped or between single quotes."""
     kept: list[str] = []
     quote = ""
     is_escaped = is_comment = False
@@ -154,6 +154,9 @@ def without_inert_text(text: str) -> str:
                 continue
         elif is_escaped:
             is_escaped = False
+            if character in "$`":
+                kept.pop()
+                continue
         elif quote == "'":
             if character == "'":
                 quote = ""

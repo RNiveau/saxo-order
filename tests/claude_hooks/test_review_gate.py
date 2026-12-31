@@ -247,6 +247,10 @@ def test_simultaneous_verdicts_are_all_kept(repository):
         "URL=`gh pr create --fill --head feature`",
         'echo "PR: `gh pr create --fill --head feature`"',
         "# it's ready\n" + CREATE,
+        'gh pr create --head feature --body "Uses \\`x\\`: it doesn\'t"',
+        CREATE + ' -f body="Uses \\`x\\`: it doesn\'t block"',
+        'gh pr create --head feature --body "Run \\`git push\\` first"',
+        'gh pr create --head feature --body "costs \\$(5) it\'s"',
     ],
 )
 @pytest.mark.parametrize("current_branch", ["main", "feature"])
