@@ -80,6 +80,7 @@ class Label(EnumWithGetValue):
     NUMBERS = "Input"
 
 
+# Same as UT_OPTIONS in WorkflowCreateModal.tsx, without monthly (spec 033)
 UNITS = {
     UnitTime.M15: "15m",
     UnitTime.H1: "H1",
@@ -142,6 +143,7 @@ class CompleteDraft:
 
     @property
     def name(self) -> str:
+        """Same as suggestedName in WorkflowCreateModal.tsx."""
         return (
             f"{self.direction} {self.indicator} {self.unit}".upper()
             + f" {self.cfd}"
