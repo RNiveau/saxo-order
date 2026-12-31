@@ -175,6 +175,14 @@ class Configuration:
         return self.config.get("anthropic_model", "claude-sonnet-5-6")
 
     @property
+    def anthropic_timeout_seconds(self) -> float:
+        return float(self.config.get("anthropic_timeout_seconds", 120.0))
+
+    @property
+    def anthropic_max_retries(self) -> int:
+        return int(self.config.get("anthropic_max_retries", 1))
+
+    @property
     def triage_slope_threshold(self) -> float:
         return float(self.config.get("triage_slope_threshold", 1.0))
 

@@ -3,7 +3,7 @@ import logging
 from typing import Any, Dict, Optional, Tuple
 
 import anthropic
-from anthropic.types import OutputConfigParam
+from anthropic.types import Message, OutputConfigParam
 
 from utils.configuration import Configuration
 from utils.exception import AnthropicException
@@ -18,7 +18,7 @@ _MODEL_PRICING_PER_MILLION: Dict[str, Tuple[float, float]] = {
     "claude-sonnet-5-6": (2.00, 10.00),
     "claude-sonnet-5": (2.00, 10.00),
     "claude-sonnet-4-6": (3.00, 15.00),
-    "claude-haiku-4-5": (1.00, 5.00),
+    "claude-haiku-5-5": (0.10, 0.50),
 }
 
 
@@ -28,7 +28,8 @@ class AnthropicClient:
         self._model = configuration.anthropic_model
         self._client = anthropic.Anthropic(
             api_key=configuration.anthropic_api_key,
-            max_retries=3,
+            timeout=configuration.anthropic_timeout_seconds,
+            max_retries=configuration.anthropic_max_retries,
         )
 
     @property
@@ -56,8 +57,15 @@ class AnthropicClient:
                 messages=[{"role": "user", "content": user_payload}],
                 output_config=output_config,
             )
-        except (anthropic.APIError, anthropic.APIConnectionError) as e:
+        except (anthropic.APIError, ValueError) as e:
             raise AnthropicException(f"Anthropic API call failed: {e}")
+
+        if (
+            not isinstance(response, Message)
+            or not response.usage
+            or response.content is None
+        ):
+            raise AnthropicException("Anthropic response is malformed")
 
         self._log_cost(response)
 

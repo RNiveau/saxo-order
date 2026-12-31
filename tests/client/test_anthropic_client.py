@@ -7,6 +7,7 @@ import httpx2
 import pytest
 
 from client.anthropic_client import AnthropicClient
+from utils.configuration import Configuration
 from utils.exception import AnthropicException
 
 SCHEMA: Dict[str, Any] = {
@@ -41,7 +42,10 @@ def _client(
 ) -> AnthropicClient:
     client = AnthropicClient(
         MagicMock(
-            anthropic_model="claude-sonnet-5-6", anthropic_api_key="test"
+            anthropic_model="claude-sonnet-5-6",
+            anthropic_api_key="test",
+            anthropic_timeout_seconds=120.0,
+            anthropic_max_retries=1,
         )
     )
     client._client = anthropic.Anthropic(
@@ -130,7 +134,52 @@ def test_api_error_is_wrapped() -> None:
         client.complete_json("system", "payload")
 
 
-def test_configured_model_has_a_known_price() -> None:
-    client = _client_returning(_message([TEXT_BLOCK]))
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx2.Response(
+            200, content=b"", headers={"content-type": "application/json"}
+        ),
+        httpx2.Response(
+            200,
+            content=b'{"id": "msg_1", "content": [',
+            headers={"content-type": "application/json"},
+        ),
+        httpx2.Response(200, html="<html>gateway</html>"),
+        httpx2.Response(200, json={**_message([TEXT_BLOCK]), "usage": None}),
+        httpx2.Response(200, json={**_message([]), "content": None}),
+    ],
+    ids=["empty", "truncated", "html", "no-usage", "no-content"],
+)
+def test_malformed_success_response_is_wrapped(
+    response: httpx2.Response,
+) -> None:
+    client = _client(lambda request: response)
 
-    assert client._estimate_cost(1_000_000, 1_000_000) == 12.0
+    with pytest.raises(AnthropicException):
+        client.complete_json("system", "payload", SCHEMA)
+
+
+@pytest.mark.parametrize("config_file", ["config.yml", "prod_config.yml"])
+def test_configured_model_has_a_known_price(config_file: str) -> None:
+    configuration = Configuration(config_file)
+    configuration.secrets = {"anthropic_api_key": "test"}
+
+    client = AnthropicClient(configuration)
+
+    assert client._estimate_cost(1_000_000, 1_000_000) is not None
+
+
+@pytest.mark.parametrize("config_file", ["config.yml", "prod_config.yml"])
+def test_worst_case_wait_leaves_time_for_the_fallback(
+    config_file: str,
+) -> None:
+    configuration = Configuration(config_file)
+    configuration.secrets = {"anthropic_api_key": "test"}
+
+    client = AnthropicClient(configuration)._client
+
+    assert client.timeout == configuration.anthropic_timeout_seconds
+    assert client.max_retries == configuration.anthropic_max_retries
+    attempts = configuration.anthropic_max_retries + 1
+    assert configuration.anthropic_timeout_seconds * attempts <= 300
