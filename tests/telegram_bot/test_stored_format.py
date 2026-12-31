@@ -60,9 +60,9 @@ async def test_recorded_order_is_readable(writer, dynamodb):
     now = datetime.fromtimestamp(placed_at, PARIS)
     text = answer("/workflows", DynamoDBReader(dynamodb), now)
 
-    assert "DAX breakout : Vente 2 x DAX.I à 19850.5, 2 fois" in text
+    assert "DAX breakout: Sell 2 x DAX.I at 19850.5, 2 times" in text
     assert now.strftime("%H:%M") in text
-    assert "[dry run : 1 sur 2]" in text
+    assert "[dry run: 1 of 2]" in text
 
 
 def _digest(created_at: int, **overrides: Any) -> AlertDigest:
@@ -72,7 +72,7 @@ def _digest(created_at: int, **overrides: Any) -> AlertDigest:
             asset_description=name,
             exchange="saxo",
             conviction=conviction,
-            rationale="rejet de la MM50",
+            rationale="MA50 rejection",
             patterns=[AlertType.DOUBLE_TOP, AlertType.MM50_TOUCH],
             ma50_slope=-2.3,
             rank=rank,
@@ -104,14 +104,14 @@ async def test_stored_digest_is_readable(writer, dynamodb):
     )
 
     text = answer(
-        "/alertes",
+        "/alerts",
         DynamoDBReader(dynamodb),
         datetime(2026, 12, 30, 20, tzinfo=PARIS),
     )
 
     assert text.split("\n") == [
-        "📊 Brief du 30/12/2026 : 1 prioritaire, 1 à surveiller, 1 filtré",
-        "⚠️ Classement de secours : le triage IA a échoué",
-        "🔥 Sanofi (double_top, mm50_touch) : rejet de la MM50",
-        "👀 À surveiller : Kering",
+        "📊 Daily brief (30/12/2026): 1 high, 1 watch, 1 filtered",
+        "⚠️ Fallback ranking: the AI triage failed",
+        "🔥 Sanofi (double_top, mm50_touch): MA50 rejection",
+        "👀 Watch: Kering",
     ]

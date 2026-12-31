@@ -24,25 +24,25 @@ from telegram_bot.reader import Item
 from telegram_bot.replies import Button, Reply
 from telegram_bot.writer import DynamoDBWriter
 
-DRAFT_HEADER = "🆕 Nouveau workflow"
-CREATED_HEADER = "✅ Workflow créé"
-CANCELLED_HEADER = "❌ Création annulée"
+DRAFT_HEADER = "🆕 New workflow"
+CREATED_HEADER = "✅ Workflow created"
+CANCELLED_HEADER = "❌ Creation cancelled"
 CANCELLED = "\n".join(
     [
         CANCELLED_HEADER,
-        "Si vous aviez déjà appuyé sur « Créer », le workflow existe : "
-        "vérifiez dans l'interface.",
+        "If you had already pressed Create, the workflow exists: "
+        "check it in the UI.",
     ]
 )
 
 USAGE = "\n".join(
     [
-        "Indiquez l'actif, avec son code pays s'il en a un :",
-        "/creer ITP:xpar",
-        "/creer DAX.I GER40.I (indice, puis CFD)",
+        "Give the asset, with its country code if it has one:",
+        "/create ITP:xpar",
+        "/create DAX.I GER40.I (index, then CFD)",
     ]
 )
-START_OVER = "Ce message n'est plus utilisable. Recommencez avec /creer."
+START_OVER = "This message can no longer be used. Start over with /create."
 
 # The same rule as utils.helper.market_name_from_symbol, which the image does
 # not carry.
@@ -77,25 +77,25 @@ class Region(EnumWithGetValue):
 
 
 class Label(EnumWithGetValue):
-    INDEX = "Indice"
+    INDEX = "Index"
     CFD = "CFD"
-    REGION = "Marché"
-    INDICATOR = "Indicateur"
-    UNIT = "Unité"
-    DIRECTION = "Sens"
-    NUMBERS = "Saisie"
+    REGION = "Market"
+    INDICATOR = "Indicator"
+    UNIT = "Unit"
+    DIRECTION = "Direction"
+    NUMBERS = "Input"
 
 
 INDICATOR_LABELS = {
-    IndicatorType.MA7: "MM7",
-    IndicatorType.MA50: "MM50",
-    IndicatorType.MA200: "MM200",
+    IndicatorType.MA7: "MA7",
+    IndicatorType.MA50: "MA50",
+    IndicatorType.MA200: "MA200",
     IndicatorType.COMBO: "Combo",
     IndicatorType.BBB: "BBB",
     IndicatorType.BBH: "BBH",
-    IndicatorType.POL: "Polarité",
+    IndicatorType.POL: "Polarity",
     IndicatorType.ZONE: "Zone",
-    IndicatorType.INCLINED: "Droite inclinée",
+    IndicatorType.INCLINED: "Inclined line",
 }
 UNITS = {
     UnitTime.M15: "15m",
@@ -105,8 +105,8 @@ UNITS = {
     UnitTime.W: "Weekly",
 }
 DIRECTION_LABELS = {
-    Direction.BUY: "Achat",
-    Direction.SELL: "Vente",
+    Direction.BUY: "Buy",
+    Direction.SELL: "Sell",
 }
 COUNTRY_LABELS = {
     "xpar": "Paris",
@@ -114,8 +114,8 @@ COUNTRY_LABELS = {
     "xnys": "NYSE",
 }
 REGION_LABELS = {
-    Region.EUROPE: "Sans code pays, Europe",
-    Region.US: "Sans code pays, US",
+    Region.EUROPE: "No country code, Europe",
+    Region.US: "No country code, US",
 }
 
 
@@ -184,7 +184,7 @@ def start(text: str) -> Reply:
     if len(codes) not in (1, 2):
         return Reply(USAGE)
     if any(CODE_PATTERN.fullmatch(code) is None for code in codes):
-        return Reply(f"Code invalide.\n{USAGE}")
+        return Reply(f"Invalid code.\n{USAGE}")
     index, cfd = _normalize(codes[0]), _normalize(codes[-1])
     return _ask(Draft(index, cfd, region=_region(cfd)))
 
@@ -260,8 +260,8 @@ def _confirm(
                 CREATED_HEADER,
                 *_details(complete),
                 "",
-                "⏳ Actif pas encore vérifié : il le sera au prochain "
-                "passage du moteur, et vous recevrez le résultat.",
+                "⏳ Asset not checked yet: the next scheduled run will "
+                "check it, and you will get the result.",
             ]
         ),
         edited_message_id=_id(message),
@@ -340,26 +340,26 @@ def _ask(draft: Draft) -> Reply:
                 choices |= COUNTRY_LABELS
             choices |= {str(k): v for k, v in REGION_LABELS.items()}
             return _question(
-                draft, "Quel marché ?", CreationStep.MARKET, choices
+                draft, "Which market?", CreationStep.MARKET, choices
             )
         case CreationStep.INDICATOR:
             return _question(
                 draft,
-                "Quel indicateur ?",
+                "Which indicator?",
                 CreationStep.INDICATOR,
                 {str(k): v for k, v in INDICATOR_LABELS.items()},
             )
         case CreationStep.UNIT:
             return _question(
                 draft,
-                "Quelle unité de temps ?",
+                "Which unit time?",
                 CreationStep.UNIT,
                 {str(k): v for k, v in UNITS.items()},
             )
         case CreationStep.DIRECTION:
             return _question(
                 draft,
-                "Quel sens ?",
+                "Which direction?",
                 CreationStep.DIRECTION,
                 {str(k): v for k, v in DIRECTION_LABELS.items()},
             )
@@ -389,7 +389,7 @@ def _ask_numbers(draft: Draft, error: str | None = None) -> Reply:
                 DRAFT_HEADER,
                 *_draft_lines(draft),
                 "",
-                "Répondez à ce message avec :",
+                "Reply to this message with:",
                 _expected_format(draft.indicator),
             ]
         ),
@@ -400,19 +400,19 @@ def _ask_numbers(draft: Draft, error: str | None = None) -> Reply:
 def _expected_format(indicator: IndicatorType) -> str:
     match indicator:
         case IndicatorType.COMBO:
-            return "quantité (exemple : 0.1)"
+            return "quantity (example: 0.1)"
         case IndicatorType.POL:
-            return "prix, spread, quantité (exemple : 24100 20 0.1)"
+            return "price, spread, quantity (example: 24100 20 0.1)"
         case IndicatorType.ZONE:
-            return "deux bornes, quantité (exemple : 24100 24150 0.1)"
+            return "two bounds, quantity (example: 24100 24150 0.1)"
         case IndicatorType.INCLINED:
             return (
-                "date et prix du premier point, date et prix du second, "
-                "spread, quantité "
-                "(exemple : 05/10/2026 102.5 10/12/2026 98 1 10)"
+                "date and price of the first point, date and price of the "
+                "second one, spread, quantity (dates: DD/MM/YYYY) "
+                "(example: 05/10/2026 102.5 10/12/2026 98 1 10)"
             )
         case _:
-            return "spread, quantité (exemple : 20 0.1)"
+            return "spread, quantity (example: 20 0.1)"
 
 
 def _draft_lines(draft: Draft) -> list[str]:
@@ -426,7 +426,7 @@ def _draft_lines(draft: Draft) -> list[str]:
         Label.NUMBERS: draft.numbers,
     }
     return [
-        f"{label} : {value}"
+        f"{label}: {value}"
         for label, value in values.items()
         if value is not None
     ]
@@ -439,7 +439,7 @@ def _parse_draft(text: str) -> Draft:
     lines = text.split("\n")
     values: dict[str, str] = {}
     for line in lines[lines.index(DRAFT_HEADER) + 1 :]:
-        label, separator, value = line.partition(" : ")
+        label, separator, value = line.partition(": ")
         if not separator:
             break
         values[label] = value
@@ -527,16 +527,16 @@ def _parse_numbers(
             return Numbers(_number(quantity), _number(spread))
         case _:
             raise InvalidInput(
-                f"Nombre de valeurs incorrect ({len(values)} reçues)."
+                f"Wrong number of values ({len(values)} received)."
             )
 
 
 def _number(text: str) -> Decimal:
     if NUMBER_PATTERN.fullmatch(text) is None:
-        raise InvalidInput(f"Nombre invalide : {text[:30]}")
+        raise InvalidInput(f"Invalid number: {text[:30]}")
     number = Decimal(text.replace(",", "."))
     if number <= 0:
-        raise InvalidInput("Les nombres doivent être supérieurs à zéro.")
+        raise InvalidInput("Numbers must be greater than zero.")
     return number
 
 
@@ -545,21 +545,21 @@ def _day(text: str, today: date) -> date:
         day = datetime.strptime(text, DATE_FORMAT).date()
     except ValueError:
         raise InvalidInput(
-            f"Date invalide : {text[:30]} (attendu : JJ/MM/AAAA)"
+            f"Invalid date: {text[:30]} (expected: DD/MM/YYYY)"
         ) from None
     if day > today:
-        raise InvalidInput("Les dates ne peuvent pas être dans le futur.")
+        raise InvalidInput("Dates cannot be in the future.")
     if day < today - MAX_POINT_AGE:
         raise InvalidInput(
-            f"Date trop ancienne : {text[:30]} "
-            f"({MAX_POINT_AGE.days} jours au maximum)"
+            f"Date too old: {text[:30]} "
+            f"({MAX_POINT_AGE.days} days at most)"
         )
     return day
 
 
 def _points(first: Point, second: Point) -> tuple[Point, Point]:
     if first.day == second.day:
-        raise InvalidInput("Les deux dates doivent être différentes.")
+        raise InvalidInput("The two dates must be different.")
     if first.day > second.day:
         first, second = second, first
     days = (second.day - first.day).days
@@ -568,7 +568,7 @@ def _points(first: Point, second: Point) -> tuple[Point, Point]:
         for n in range(1, days + 1)
     ):
         raise InvalidInput(
-            "Il faut au moins un jour de bourse entre les deux dates."
+            "There must be at least one trading day between the two dates."
         )
     return first, second
 
@@ -584,19 +584,19 @@ def _summary(draft: Draft, today: date, is_correction: bool) -> Reply:
                 *_details(complete),
                 "",
                 *(
-                    ["⚠️ N'utilisez plus le récapitulatif précédent."]
+                    ["⚠️ Do not use the previous summary any more."]
                     if is_correction
                     else []
                 ),
-                "Pour corriger les nombres, répondez à ce message.",
+                "To correct the numbers, reply to this message.",
             ]
         ),
         buttons=(
             Button(
-                "✅ Créer", f"{CreationStep.CONFIRM}:{Confirmation.CREATE}"
+                "✅ Create", f"{CreationStep.CONFIRM}:{Confirmation.CREATE}"
             ),
             Button(
-                "❌ Annuler", f"{CreationStep.CONFIRM}:{Confirmation.CANCEL}"
+                "❌ Cancel", f"{CreationStep.CONFIRM}:{Confirmation.CANCEL}"
             ),
         ),
     )
@@ -605,34 +605,33 @@ def _summary(draft: Draft, today: date, is_correction: bool) -> Reply:
 def _details(draft: CompleteDraft) -> list[str]:
     numbers = draft.numbers
     lines = [
-        f"Nom : {draft.name}",
-        f"Indice : {draft.index}, CFD : {draft.cfd}, "
-        f"marché : {draft.region}",
-        f"Indicateur : {INDICATOR_LABELS[draft.indicator]} "
+        f"Name: {draft.name}",
+        f"Index: {draft.index}, CFD: {draft.cfd}, " f"market: {draft.region}",
+        f"Indicator: {INDICATOR_LABELS[draft.indicator]} "
         f"{UNITS[draft.unit]}",
     ]
     if numbers.zone_value is not None:
-        lines.append(f"Bornes : {numbers.value} et {numbers.zone_value}")
+        lines.append(f"Bounds: {numbers.value} and {numbers.zone_value}")
     elif numbers.value is not None:
-        lines.append(f"Prix : {numbers.value}")
+        lines.append(f"Price: {numbers.value}")
     if numbers.points is not None:
         lines.extend(
-            f"Point {position} : {point.day.strftime(DATE_FORMAT)} "
-            f"à {point.price}"
+            f"Point {position}: {point.day.strftime(DATE_FORMAT)} "
+            f"at {point.price}"
             for position, point in enumerate(numbers.points, start=1)
         )
     spread = (
-        f"{UNUSED_SPREAD} (non utilisé par cet indicateur)"
+        f"{UNUSED_SPREAD} (not used by this indicator)"
         if numbers.spread is None
         else str(numbers.spread)
     )
     return lines + [
-        f"Clôture : {UNITS[UnitTime.H1]} {draft.close_direction}, "
-        f"spread : {spread}",
-        f"Déclencheur : {UNITS[UnitTime.H1]} {WorkflowSignal.BREAKOUT} "
+        f"Close: {UNITS[UnitTime.H1]} {draft.close_direction}, "
+        f"spread: {spread}",
+        f"Trigger: {UNITS[UnitTime.H1]} {WorkflowSignal.BREAKOUT} "
         f"{draft.location}, {draft.direction.lower()}, "
-        f"quantité : {numbers.quantity}",
-        "Activé, sans dry run, sans date de fin, sans élément",
+        f"quantity: {numbers.quantity}",
+        "Enabled, no dry run, no end date, no element",
     ]
 
 

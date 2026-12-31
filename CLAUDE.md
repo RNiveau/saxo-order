@@ -64,6 +64,7 @@ The codebase follows a layered architecture:
 - Outside the SaxoService, the candle object must be used everywhere.
 - The saxo api doesn't return the current day (horizon 1440) or current hour (horizon 60). You have to rebuild it with a smaller horizon
 - DO NOT add unnecessary inline comments explaining obvious code (e.g., "// Use unique account ID", "// Send enum key directly"). Keep code clean and self-documenting 
+- ALWAYS write user-facing texts in English, even when the conversation is in French (see "Language Standards" in the constitution)
 - A saxo asset CAN be without country_code, DO NOT assume an asset without country code is a binance one
 
 ## Spec Workflow

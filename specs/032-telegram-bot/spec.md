@@ -2,6 +2,8 @@
 
 **Created**: 2026-12-30 | **Status**: Decisions settled, awaiting merge | **Track**: Standard (single page)
 
+> Since spec 033, the bot answers in English: `/jour` is now `/today` and `/alertes` is now `/alerts`.
+
 ## Need
 
 Alerts and workflow triggers reach the trader through Slack, where they are lost among work notifications. The UI and API run on the PC only and must stay local. Away from the PC, the trader needs a separate channel, messages that can be understood without the UI, and a way to ask "what happened today?".

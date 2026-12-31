@@ -20,10 +20,10 @@ SECRET_HEADER = "x-telegram-bot-api-secret-token"
 SECRET_VARIABLE = "TELEGRAM_WEBHOOK_SECRET"
 TRADER_ID_VARIABLE = "TELEGRAM_TRADER_ID"
 PRIVATE_CHAT = "private"
-UNAVAILABLE = "Service indisponible, réessayez plus tard."
+UNAVAILABLE = "Service unavailable, try again later."
 CLICK_UNAVAILABLE = (
-    "Service indisponible. Appuyez à nouveau sur le même bouton : "
-    "le workflow ne sera pas créé deux fois."
+    "Service unavailable. Press the same button again: "
+    "the workflow will not be created twice."
 )
 
 logger = logging.getLogger(__name__)

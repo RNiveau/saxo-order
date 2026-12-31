@@ -64,7 +64,7 @@ class TestAnswer:
         assert response["headers"]["Content-Type"] == "application/json"
         assert payload["method"] == "sendMessage"
         assert payload["chat_id"] == str(TRADER_ID)
-        assert payload["text"].startswith("Aucun workflow déclenché")
+        assert payload["text"].startswith("No workflow triggered")
         assert "parse_mode" not in payload
 
     def test_photo_without_text_lists_the_commands(self):
@@ -189,8 +189,8 @@ class TestClick:
         return _event(json.dumps({"callback_query": click}))
 
     def test_is_answered_by_editing_the_message(self):
-        text = start("/creer ITP:xpar").text.replace(
-            "\n\n", "\nIndicateur : Zone\n\n"
+        text = start("/create ITP:xpar").text.replace(
+            "\n\n", "\nIndicator: Zone\n\n"
         )
 
         response = bot.handler(self._event(text=text), None)
@@ -198,7 +198,7 @@ class TestClick:
         payload = json.loads(response["body"])
         assert payload["method"] == "editMessageText"
         assert payload["message_id"] == 7
-        assert "Unité : H1" in payload["text"]
+        assert "Unit: H1" in payload["text"]
         assert payload["reply_markup"]["inline_keyboard"]
 
     def test_failure_tells_that_clicking_again_is_safe(self, monkeypatch):

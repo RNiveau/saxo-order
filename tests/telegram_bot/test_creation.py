@@ -26,7 +26,7 @@ from utils.helper import US_EXCHANGE_SUFFIXES
 NOW = datetime(2026, 12, 31, 10, 0, tzinfo=PARIS)
 
 
-DRAFT = "🆕 Nouveau workflow\nIndice : A\nCFD : A\nMarché : US"
+DRAFT = "🆕 New workflow\nIndex: A\nCFD: A\nMarket: US"
 
 
 class Phone:
@@ -113,7 +113,7 @@ VALUES: Dict[IndicatorType, Any] = {
 async def test_same_workflow_as_the_ui(phone, monkeypatch, indicator, buy):
     numbers, ui_indicator, spread = VALUES[indicator]
     way = "buy" if buy else "sell"
-    phone.send("/creer dax.i ger40.i")
+    phone.send("/create dax.i ger40.i")
     phone.press("market:Europe")
     phone.press(f"indicator:{indicator}")
     phone.press("unit:daily")
@@ -179,14 +179,14 @@ async def test_same_workflow_as_the_ui(phone, monkeypatch, indicator, buy):
 @pytest.mark.parametrize(
     "command, market, index, cfd, is_us",
     [
-        ("/creer itp:XPAR", None, "ITP:xpar", "ITP:xpar", False),
-        ("/creer SAP:xetr", None, "SAP:xetr", "SAP:xetr", False),
-        ("/creer AAPL:xnas", None, "AAPL:xnas", "AAPL:xnas", True),
-        ("/creer ITP", "xpar", "ITP:xpar", "ITP:xpar", False),
-        ("/creer AAPL", "xnas", "AAPL:xnas", "AAPL:xnas", True),
-        ("/creer IBM", "xnys", "IBM:xnys", "IBM:xnys", True),
-        ("/creer DAX.I GER40.I", "Europe", "DAX.I", "GER40.I", False),
-        ("/creer US500.I", "US", "US500.I", "US500.I", True),
+        ("/create itp:XPAR", None, "ITP:xpar", "ITP:xpar", False),
+        ("/create SAP:xetr", None, "SAP:xetr", "SAP:xetr", False),
+        ("/create AAPL:xnas", None, "AAPL:xnas", "AAPL:xnas", True),
+        ("/create ITP", "xpar", "ITP:xpar", "ITP:xpar", False),
+        ("/create AAPL", "xnas", "AAPL:xnas", "AAPL:xnas", True),
+        ("/create IBM", "xnys", "IBM:xnys", "IBM:xnys", True),
+        ("/create DAX.I GER40.I", "Europe", "DAX.I", "GER40.I", False),
+        ("/create US500.I", "US", "US500.I", "US500.I", True),
     ],
 )
 def test_asset_and_market(phone, command, market, index, cfd, is_us):
@@ -206,7 +206,7 @@ def test_asset_and_market(phone, command, market, index, cfd, is_us):
 
 
 def test_two_codes_are_not_given_a_country(phone):
-    reply = phone.send("/creer DAX.I GER40.I")
+    reply = phone.send("/create DAX.I GER40.I")
 
     assert [b.data for b in reply.buttons] == ["market:Europe", "market:US"]
 
@@ -216,7 +216,7 @@ def test_us_country_codes_match_the_engine():
 
 
 @pytest.mark.parametrize(
-    "command", ["/creer", "/creer a b c", "/creer A&x=1", "/creer ITP:"]
+    "command", ["/create", "/create a b c", "/create A&x=1", "/create ITP:"]
 )
 def test_unusable_asset_gives_the_usage(phone, command):
     reply = phone.send(command)
@@ -228,28 +228,28 @@ def test_unusable_asset_gives_the_usage(phone, command):
 @pytest.mark.parametrize(
     "indicator, numbers, error",
     [
-        ("zone", "24100 0.1", "Nombre de valeurs"),
-        ("zone", "24100 24150 20 0.1", "Nombre de valeurs"),
-        ("ma50", "0 0.1", "supérieurs à zéro"),
-        ("ma50", "-1 0.1", "Nombre invalide"),
-        ("ma50", "NaN 0.1", "Nombre invalide"),
-        ("ma50", "1e5 0.1", "Nombre invalide"),
-        ("inclined", "32/10/2026 1 10/12/2026 2 1 1", "Date invalide"),
-        ("inclined", "05/10/26 1 10/12/2026 2 1 1", "Date invalide"),
-        ("inclined", "05/10/2026 1 01/01/2027 2 1 1", "futur"),
-        ("inclined", "05/10/2026 1 05/10/2026 2 1 1", "différentes"),
-        ("inclined", "05/10/0026 1 10/12/2026 2 1 1", "trop ancienne"),
-        ("inclined", "30/12/2025 1 10/12/2026 2 1 1", "trop ancienne"),
-        ("inclined", "04/12/2026 1 06/12/2026 2 1 1", "jour de bourse"),
+        ("zone", "24100 0.1", "Wrong number of values"),
+        ("zone", "24100 24150 20 0.1", "Wrong number of values"),
+        ("ma50", "0 0.1", "greater than zero"),
+        ("ma50", "-1 0.1", "Invalid number"),
+        ("ma50", "NaN 0.1", "Invalid number"),
+        ("ma50", "1e5 0.1", "Invalid number"),
+        ("inclined", "32/10/2026 1 10/12/2026 2 1 1", "Invalid date"),
+        ("inclined", "05/10/26 1 10/12/2026 2 1 1", "Invalid date"),
+        ("inclined", "05/10/2026 1 01/01/2027 2 1 1", "future"),
+        ("inclined", "05/10/2026 1 05/10/2026 2 1 1", "different"),
+        ("inclined", "05/10/0026 1 10/12/2026 2 1 1", "too old"),
+        ("inclined", "30/12/2025 1 10/12/2026 2 1 1", "too old"),
+        ("inclined", "04/12/2026 1 06/12/2026 2 1 1", "trading day"),
     ],
 )
 def test_invalid_numbers_can_be_corrected(phone, indicator, numbers, error):
-    phone.fill("/creer ITP:xpar", indicator, "h1", "Buy")
+    phone.fill("/create ITP:xpar", indicator, "h1", "Buy")
 
     reply = phone.send(numbers, reply=True)
 
     assert error in reply.text
-    assert "exemple :" in reply.text
+    assert "example:" in reply.text
     assert reply.force_reply
     assert not phone.workflows
 
@@ -258,16 +258,16 @@ def test_invalid_numbers_can_be_corrected(phone, indicator, numbers, error):
 
 
 def test_oldest_accepted_point(phone):
-    phone.fill("/creer ITP:xpar", "inclined", "h1", "Buy")
+    phone.fill("/create ITP:xpar", "inclined", "h1", "Buy")
 
     assert phone.send("31/12/2025 1 10/12/2026 2 1 1", reply=True).buttons
 
 
 def test_summary_can_be_corrected_by_replying(phone):
-    phone.fill("/creer ITP:xpar", "ma50", "h1", "Buy")
-    assert "récapitulatif précédent" not in phone.send("20 1", True).text
+    phone.fill("/create ITP:xpar", "ma50", "h1", "Buy")
+    assert "previous summary" not in phone.send("20 1", True).text
 
-    assert "récapitulatif précédent" in phone.send("30 2", True).text
+    assert "previous summary" in phone.send("30 2", True).text
     phone.press("confirm:create")
 
     (workflow,) = phone.workflows
@@ -276,24 +276,24 @@ def test_summary_can_be_corrected_by_replying(phone):
 
 
 def test_summary_shows_deduced_values(phone):
-    phone.fill("/creer DAX.I:xetr", "zone", "h1", "Sell")
+    phone.fill("/create DAX.I:xetr", "zone", "h1", "Sell")
     text = phone.send("24100 24150 0.1", reply=True).text
 
     for value in (
         "SELL ZONE H1 DAX.I:xetr",
-        "24100 et 24150",
+        "24100 and 24150",
         "below",
         "lower",
         "breakout",
-        "quantité : 0.1",
-        "sans dry run",
-        "sans date de fin",
+        "quantity: 0.1",
+        "no dry run",
+        "no end date",
     ):
         assert value in text
 
 
 def test_creating_twice_gives_one_workflow(phone):
-    phone.fill("/creer ITP:xpar", "combo", "h1", "Buy")
+    phone.fill("/create ITP:xpar", "combo", "h1", "Buy")
     summary = phone.send("1", reply=True)
 
     first = phone.press("confirm:create")
@@ -301,26 +301,26 @@ def test_creating_twice_gives_one_workflow(phone):
 
     assert first == again
     assert first.text.startswith(CREATED_HEADER)
-    assert "pas encore vérifié" in first.text
+    assert "not checked yet" in first.text
     assert phone.click("confirm:create", first.text) is None
     assert len(phone.workflows) == 1
 
 
 def test_cancelling_creates_nothing(phone):
-    phone.fill("/creer ITP:xpar", "combo", "h1", "Buy")
+    phone.fill("/create ITP:xpar", "combo", "h1", "Buy")
     phone.send("1", reply=True)
 
     cancelled = phone.press("confirm:cancel")
 
     assert cancelled.text.startswith(CANCELLED_HEADER)
-    assert "le workflow existe" in cancelled.text
+    assert "the workflow exists" in cancelled.text
     assert not cancelled.buttons
     assert phone.click("confirm:create", cancelled.text) is None
     assert not phone.workflows
 
 
 def test_choice_clicked_twice_shows_the_same_question(phone):
-    phone.send("/creer ITP:xpar")
+    phone.send("/create ITP:xpar")
     question = phone.press("indicator:zone")
 
     assert phone.click("indicator:combo", question.text) == question
@@ -330,12 +330,12 @@ def test_choice_clicked_twice_shows_the_same_question(phone):
     "data, text",
     [
         ("indicator:zone", None),
-        ("indicator:zone", "autre message"),
+        ("indicator:zone", "another message"),
         (None, DRAFT),
         ("indicator:rsi", DRAFT),
         ("indicator", DRAFT),
-        ("confirm:create", "🆕 Nouveau workflow\nIndice : A\nCFD : A"),
-        ("market:US", "🆕 Nouveau workflow\nIndice : &\nCFD : A"),
+        ("confirm:create", "🆕 New workflow\nIndex: A\nCFD: A"),
+        ("market:US", "🆕 New workflow\nIndex: &\nCFD: A"),
     ],
 )
 def test_unusable_click_asks_to_start_over(phone, data, text):
@@ -344,19 +344,19 @@ def test_unusable_click_asks_to_start_over(phone, data, text):
 
 
 def test_unsupported_unit_is_refused(phone):
-    phone.send("/creer ITP:xpar")
+    phone.send("/create ITP:xpar")
     question = phone.press("indicator:zone")
 
     assert phone.click("unit:monthly", question.text) == Reply(START_OVER)
 
 
 def test_reply_before_the_question_asks_to_start_over(phone):
-    phone.send("/creer ITP:xpar")
+    phone.send("/create ITP:xpar")
 
     assert phone.send("20 1", reply=True).text == START_OVER
 
 
 def test_other_replies_and_commands_are_unchanged(phone):
-    assert phone.send("merci", reply=True).text == HELP
-    phone.fill("/creer ITP:xpar", "ma50", "h1", "Buy")
-    assert phone.send("/workflows", reply=True).text.startswith("Aucun")
+    assert phone.send("thanks", reply=True).text == HELP
+    phone.fill("/create ITP:xpar", "ma50", "h1", "Buy")
+    assert phone.send("/workflows", reply=True).text.startswith("No workflow")

@@ -53,9 +53,9 @@ Leave either one empty to keep these messages on Slack. Technical errors always 
 
 ## Telegram bot
 
-The bot answers `/jour`, `/workflows` and `/alertes`, and creates workflows with `/creer`, for the trader only. Its only write access is adding workflows. It runs in its own Lambda and image (`Dockerfile.bot`). See `specs/032-telegram-bot/spec.md` and `specs/033-telegram-create-workflow/spec.md`.
+The bot answers `/today`, `/workflows` and `/alerts`, and creates workflows with `/create`, for the trader only. Its only write access is adding workflows. It runs in its own Lambda and image (`Dockerfile.bot`). See `specs/032-telegram-bot/spec.md` and `specs/033-telegram-create-workflow/spec.md`.
 
-The webhook must be registered again (step 5) after deploying `/creer` for the first time, otherwise Telegram does not send the button clicks.
+The webhook must be registered again (step 5) after deploying `/create` for the first time, otherwise Telegram does not send the button clicks.
 
 ### Set up
 
@@ -96,7 +96,7 @@ TELEGRAM_WEBHOOK_SECRET=local-secret TELEGRAM_TRADER_ID=42 docker compose --prof
 
 curl -s http://127.0.0.1:9000/2015-03-31/functions/function/invocations -d '{
   "headers": {"X-Telegram-Bot-Api-Secret-Token": "local-secret"},
-  "body": "{\"message\": {\"text\": \"/jour\", \"from\": {\"id\": 42}, \"chat\": {\"id\": 42, \"type\": \"private\"}}}"
+  "body": "{\"message\": {\"text\": \"/today\", \"from\": {\"id\": 42}, \"chat\": {\"id\": 42, \"type\": \"private\"}}}"
 }'
 ```
 

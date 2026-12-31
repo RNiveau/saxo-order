@@ -11,19 +11,19 @@ COMMAND_PATTERN = re.compile(r"/(\w+)(?:@\w+)?")
 
 
 class BotCommand(EnumWithGetValue):
-    DAY = "jour"
+    DAY = "today"
     WORKFLOWS = "workflows"
-    ALERTS = "alertes"
-    CREATE = "creer"
+    ALERTS = "alerts"
+    CREATE = "create"
 
 
 HELP = "\n".join(
     [
-        "Commandes disponibles :",
-        f"/{BotCommand.DAY} : workflows déclenchés et brief du jour",
-        f"/{BotCommand.WORKFLOWS} : workflows déclenchés aujourd'hui",
-        f"/{BotCommand.ALERTS} : brief du jour",
-        f"/{BotCommand.CREATE} ITP:xpar : créer un workflow",
+        "Available commands:",
+        f"/{BotCommand.DAY}: workflows triggered today and daily brief",
+        f"/{BotCommand.WORKFLOWS}: workflows triggered today",
+        f"/{BotCommand.ALERTS}: daily brief",
+        f"/{BotCommand.CREATE} ITP:xpar: create a workflow",
     ]
 )
 
