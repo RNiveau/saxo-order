@@ -14,14 +14,12 @@ from telegram_bot.creation import (
     CANCELLED_HEADER,
     CREATED_HEADER,
     START_OVER,
-    US_COUNTRY_CODES,
     USAGE,
     click,
 )
 from telegram_bot.reader import PARIS, DynamoDBReader
 from telegram_bot.replies import Reply
 from telegram_bot.writer import DynamoDBWriter
-from utils.helper import US_EXCHANGE_SUFFIXES
 
 NOW = datetime(2026, 12, 31, 10, 0, tzinfo=PARIS)
 
@@ -209,10 +207,6 @@ def test_two_codes_are_not_given_a_country(phone):
     reply = phone.send("/create DAX.I GER40.I")
 
     assert [b.data for b in reply.buttons] == ["market:eu", "market:us"]
-
-
-def test_us_country_codes_match_the_engine():
-    assert {f":{c}" for c in US_COUNTRY_CODES} == set(US_EXCHANGE_SUFFIXES)
 
 
 @pytest.mark.parametrize(

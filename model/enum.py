@@ -244,3 +244,13 @@ class MarketName(EnumWithGetValue):
 
     EU = "eu"
     US = "us"
+
+
+US_EXCHANGE_SUFFIXES = (":xnys", ":xnas", ":xase")
+
+
+def market_name_from_symbol(symbol: str | None) -> MarketName:
+    code = (symbol or "").lower()
+    if code.endswith(US_EXCHANGE_SUFFIXES):
+        return MarketName.US
+    return MarketName.EU

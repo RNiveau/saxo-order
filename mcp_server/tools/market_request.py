@@ -14,9 +14,8 @@ from typing import Optional
 from mcp.server.mcpserver.exceptions import ToolError
 
 from model import AssetType, MarketName, Provenance, UnitTime
-from model.enum import Exchange
+from model.enum import Exchange, market_name_from_symbol
 from utils.exception import SaxoException
-from utils.helper import market_name_from_symbol
 from utils.logger import Logger
 
 logger = Logger.get_logger("mcp_tools_market_request")

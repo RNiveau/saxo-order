@@ -35,6 +35,7 @@ from model import (
     WorkflowLocation,
     WorkflowSignal,
 )
+from model.enum import market_name_from_symbol
 from services.candles_service import CandlesService
 from services.notification_service import NotificationService
 from utils.exception import SaxoException
@@ -42,7 +43,6 @@ from utils.helper import (
     as_utc,
     get_date_utc0,
     has_fresh_candles,
-    market_name_from_symbol,
 )
 from utils.logger import Logger
 

@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from model.enum import Direction, MarketName
+from model.enum import Direction, MarketName, market_name_from_symbol
 from model.enum_with_get_value import EnumWithGetValue
 from model.workflow import (
     INDICATOR_LABELS,
@@ -47,10 +47,6 @@ USAGE = "\n".join(
 START_OVER = "This message can no longer be used. Start over with /create."
 
 PREVIOUS_SUMMARY = "⚠️ Do not use the previous summary any more."
-
-# The same rule as utils.helper.market_name_from_symbol, which the image does
-# not carry.
-US_COUNTRY_CODES = ("xnys", "xnas", "xase")
 
 CODE_PATTERN = re.compile(r"[A-Za-z0-9._/-]{1,30}(:[A-Za-z0-9_]{2,10})?")
 NUMBER_PATTERN = re.compile(r"[0-9]{1,9}([.,][0-9]{1,6})?")
@@ -107,7 +103,9 @@ class InvalidInput(ValueError):
 
 
 @dataclass(frozen=True)
-class Point:
+class LinePoint:
+    """Unlike model.workflow.Point, a decimal price: boto3 refuses floats."""
+
     day: date
     price: Decimal
 
@@ -118,7 +116,7 @@ class Numbers:
     spread: Decimal | None = None
     value: Decimal | None = None
     zone_value: Decimal | None = None
-    points: tuple[Point, Point] | None = None
+    points: tuple[LinePoint, LinePoint] | None = None
 
 
 @dataclass(frozen=True)
@@ -272,10 +270,7 @@ def _normalize(code: str) -> str:
 
 
 def _market(cfd: str) -> MarketName | None:
-    _, separator, country = cfd.partition(":")
-    if not separator:
-        return None
-    return MarketName.US if country in US_COUNTRY_CODES else MarketName.EU
+    return market_name_from_symbol(cfd) if ":" in cfd else None
 
 
 def _next_step(draft: Draft) -> CreationStep | None:
@@ -502,8 +497,8 @@ def _parse_numbers(
                 _number(quantity),
                 _number(spread),
                 points=_points(
-                    Point(_day(d1, today), _number(p1)),
-                    Point(_day(d2, today), _number(p2)),
+                    LinePoint(_day(d1, today), _number(p1)),
+                    LinePoint(_day(d2, today), _number(p2)),
                 ),
             )
         case (
@@ -549,7 +544,9 @@ def _day(text: str, today: date) -> date:
     return day
 
 
-def _points(first: Point, second: Point) -> tuple[Point, Point]:
+def _points(
+    first: LinePoint, second: LinePoint
+) -> tuple[LinePoint, LinePoint]:
     if first.day == second.day:
         raise InvalidInput("The two dates must be different.")
     if first.day > second.day:
