@@ -8,7 +8,9 @@ from botocore.exceptions import ClientError
 
 from telegram_bot import handler as bot
 from telegram_bot.commands import HELP
+from telegram_bot.creation import CREATED_HEADER, start
 from telegram_bot.reader import DynamoDBReader
+from telegram_bot.writer import DynamoDBWriter
 
 SECRET = "test-secret-0123456789-0123456789"
 TRADER_ID = 4242
@@ -19,6 +21,7 @@ def configured(monkeypatch, dynamodb):
     monkeypatch.setenv(bot.SECRET_VARIABLE, SECRET)
     monkeypatch.setenv(bot.TRADER_ID_VARIABLE, str(TRADER_ID))
     monkeypatch.setattr(bot, "_get_reader", lambda: DynamoDBReader(dynamodb))
+    monkeypatch.setattr(bot, "_get_writer", lambda: DynamoDBWriter(dynamodb))
 
 
 def _message(**overrides: Any) -> Dict[str, Any]:
@@ -173,6 +176,57 @@ class TestSender:
 
         assert _is_empty_ok(bot.handler(_event(), None))
         assert _is_empty_ok(bot.handler(_update_event(message), None))
+
+
+class TestClick:
+    def _event(self, sender: int = TRADER_ID, **message: Any):
+        click = {
+            "id": "c1",
+            "data": "unit:h1",
+            "from": {"id": sender},
+            "message": _message(message_id=7, **message),
+        }
+        return _event(json.dumps({"callback_query": click}))
+
+    def test_is_answered_by_editing_the_message(self):
+        text = start("/creer ITP:xpar").text.replace(
+            "\n\n", "\nIndicateur : Zone\n\n"
+        )
+
+        response = bot.handler(self._event(text=text), None)
+
+        payload = json.loads(response["body"])
+        assert payload["method"] == "editMessageText"
+        assert payload["message_id"] == 7
+        assert "Unité : H1" in payload["text"]
+        assert payload["reply_markup"]["inline_keyboard"]
+
+    def test_already_handled_only_stops_the_spinner(self):
+        response = bot.handler(self._event(text=CREATED_HEADER), None)
+
+        assert json.loads(response["body"]) == {
+            "method": "answerCallbackQuery",
+            "callback_query_id": "c1",
+        }
+
+    @pytest.mark.parametrize(
+        "event",
+        [
+            {"sender": 1},
+            {"chat": {"id": 1, "type": "private"}},
+            {"chat": {"id": TRADER_ID, "type": "group"}},
+            # The sender of the message is the bot, only the click counts
+            {"sender": 1, "from": {"id": TRADER_ID}},
+        ],
+    )
+    def test_from_anyone_else_is_ignored(self, event):
+        assert _is_empty_ok(bot.handler(self._event(**event), None))
+
+    def test_wrong_secret_is_forbidden(self):
+        event = self._event()
+        event["headers"] = {bot.SECRET_HEADER: "wrong"}
+
+        assert bot.handler(event, None)["statusCode"] == 403
 
 
 class TestMalformedBody:

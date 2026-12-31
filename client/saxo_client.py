@@ -32,6 +32,7 @@ from model.asset import Asset
 from model.enum import Exchange
 from utils.configuration import Configuration
 from utils.exception import (
+    AssetNotFound,
     EmptyResponseException,
     OrderOutcomeUnknown,
     SaxoException,
@@ -180,12 +181,12 @@ class SaxoClient:
         )
         if len(data) > 1:
             codes = map(lambda x: x["Symbol"], data)
-            raise SaxoException(
+            raise AssetNotFound(
                 f"Stock {symbol} has more than one entry,"
                 f" check it: {list(codes)}"
             )
         if len(data) == 0:
-            raise SaxoException(f"Stock {symbol} doesn't exist")
+            raise AssetNotFound(f"Stock {symbol} doesn't exist")
         self.asset_cache[cache_key] = data[0]
         return data[0]
 

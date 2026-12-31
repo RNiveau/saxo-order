@@ -53,7 +53,9 @@ Leave either one empty to keep these messages on Slack. Technical errors always 
 
 ## Telegram bot
 
-The bot answers `/jour`, `/workflows` and `/alertes`, to the trader only and read-only. It runs in its own Lambda and image (`Dockerfile.bot`). See `specs/032-telegram-bot/spec.md`.
+The bot answers `/jour`, `/workflows` and `/alertes`, and creates workflows with `/creer`, for the trader only. Its only write access is adding workflows. It runs in its own Lambda and image (`Dockerfile.bot`). See `specs/032-telegram-bot/spec.md` and `specs/033-telegram-create-workflow/spec.md`.
+
+The webhook must be registered again (step 5) after deploying `/creer` for the first time, otherwise Telegram does not send the button clicks.
 
 ### Set up
 
@@ -87,7 +89,7 @@ If the token leaks, revoke it in BotFather. If the commands stop answering, firs
 
 ### Local test
 
-The image runs locally, reads the real tables with the `default` AWS profile, and sends nothing to Telegram. Use a throwaway secret.
+The image runs locally, reads the real tables with the `default` AWS profile, really creates the workflows you confirm, and sends nothing to Telegram. Use a throwaway secret.
 
 ```bash
 TELEGRAM_WEBHOOK_SECRET=local-secret TELEGRAM_TRADER_ID=42 docker compose --profile bot up --build bot

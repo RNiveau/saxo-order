@@ -49,6 +49,7 @@ def test_only_the_needed_python_files_are_copied():
     assert {source for source, _ in _copies()} == bot_files | {
         "model/enum.py",
         "model/enum_with_get_value.py",
+        "model/workflow.py",
     }
 
 

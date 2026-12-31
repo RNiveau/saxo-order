@@ -40,5 +40,5 @@ def test_anything_else_lists_the_commands(reader, text):
 
 
 def test_help_names_every_command():
-    for command in ("/jour", "/workflows", "/alertes"):
+    for command in ("/jour", "/workflows", "/alertes", "/creer"):
         assert command in HELP

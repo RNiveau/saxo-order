@@ -10,6 +10,7 @@ from engines.workflow_loader import load_workflows
 from saxo_order.async_utils import create_dynamodb_client
 from saxo_order.commands import catch_exception
 from saxo_order.notifications import create_notification_service
+from services.asset_check_service import AssetCheckService
 from services.candles_service import CandlesService
 from utils.configuration import Configuration
 from utils.exception import SaxoException
@@ -129,6 +130,11 @@ async def execute_workflow(
         create_dynamodb_client() as dynamodb_client,
     ):
         candles_service = CandlesService(saxo_client)
+        notification_service = create_notification_service(configuration)
+        if only_open_markets:
+            await AssetCheckService(
+                saxo_client, dynamodb_client, notification_service
+            ).check_pending_workflows()
         workflows = await load_workflows(force_from_disk)
 
         if select_workflow is True:
@@ -146,7 +152,7 @@ async def execute_workflow(
 
         engine = WorkflowEngine(
             workflows=workflows,
-            notification_service=create_notification_service(configuration),
+            notification_service=notification_service,
             candles_service=candles_service,
             saxo_client=saxo_client,
             dynamodb_client=dynamodb_client,

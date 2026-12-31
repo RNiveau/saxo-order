@@ -31,7 +31,9 @@ def test_send_message_payload(post: MagicMock) -> None:
 
 
 @patch("client.telegram_client.requests.post")
-def test_set_webhook_only_asks_for_messages(post: MagicMock) -> None:
+def test_set_webhook_only_asks_for_messages_and_clicks(
+    post: MagicMock,
+) -> None:
     post.return_value = _response(200, b'{"ok": true}')
 
     TelegramClient(TOKEN).set_webhook("https://example.com/telegram", "s3cr3t")
@@ -39,7 +41,7 @@ def test_set_webhook_only_asks_for_messages(post: MagicMock) -> None:
     payload = post.call_args.kwargs["json"]
     assert payload["url"] == "https://example.com/telegram"
     assert payload["secret_token"] == "s3cr3t"
-    assert payload["allowed_updates"] == ["message"]
+    assert payload["allowed_updates"] == ["message", "callback_query"]
 
 
 @patch("client.telegram_client.requests.post")

@@ -5,10 +5,14 @@ FROM public.ecr.aws/lambda/python:3.12
 # model/__init__.py is left out on purpose: it imports the whole package.
 COPY model/enum.py ${LAMBDA_TASK_ROOT}/model/enum.py
 COPY model/enum_with_get_value.py ${LAMBDA_TASK_ROOT}/model/enum_with_get_value.py
+COPY model/workflow.py ${LAMBDA_TASK_ROOT}/model/workflow.py
 COPY telegram_bot/__init__.py ${LAMBDA_TASK_ROOT}/telegram_bot/__init__.py
 COPY telegram_bot/commands.py ${LAMBDA_TASK_ROOT}/telegram_bot/commands.py
+COPY telegram_bot/creation.py ${LAMBDA_TASK_ROOT}/telegram_bot/creation.py
 COPY telegram_bot/handler.py ${LAMBDA_TASK_ROOT}/telegram_bot/handler.py
 COPY telegram_bot/messages.py ${LAMBDA_TASK_ROOT}/telegram_bot/messages.py
 COPY telegram_bot/reader.py ${LAMBDA_TASK_ROOT}/telegram_bot/reader.py
+COPY telegram_bot/replies.py ${LAMBDA_TASK_ROOT}/telegram_bot/replies.py
+COPY telegram_bot/writer.py ${LAMBDA_TASK_ROOT}/telegram_bot/writer.py
 
 CMD [ "telegram_bot.handler.handler" ]

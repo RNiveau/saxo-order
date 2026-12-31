@@ -1,6 +1,6 @@
 # Create a Workflow from Telegram
 
-**Created**: 2026-12-31 | **Status**: Awaiting validation | **Track**: Standard (single page)
+**Created**: 2026-12-31 | **Status**: Validated | **Track**: Standard (single page)
 
 ## Need
 
