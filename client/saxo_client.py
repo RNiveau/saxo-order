@@ -1048,6 +1048,8 @@ class SaxoClient:
         Raises ValueError when the history does not go back to start: a day
         without quote could then not be told from a closed one.
         """
+        if start > end:
+            return set()
         # At most one daily candle a day: enough of them to reach start
         count = (end - start).days + 1
         data = await self.get_historical_data(

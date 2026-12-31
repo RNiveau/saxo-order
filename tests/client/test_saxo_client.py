@@ -349,6 +349,20 @@ class TestTradingDays:
 
         assert days == {datetime.date(2026, 1, 5), datetime.date(2026, 1, 6)}
 
+    async def test_period_that_has_not_started(self):
+        handler, requests = self._saxo(datetime.date(2025, 1, 1), [])
+
+        async with build_client(handler) as client:
+            days = await client.get_trading_days(
+                "1",
+                "Stock",
+                datetime.date(2026, 1, 6),
+                datetime.date(2026, 1, 5),
+            )
+
+        assert days == set()
+        assert not requests
+
     async def test_history_too_short(self):
         handler, _ = self._saxo(datetime.date(2026, 6, 1), [])
 
