@@ -83,6 +83,23 @@ Match the amount of specification to the risk of the change. Apply this to every
 - The Standard track is written by hand: `/speckit.specify` and `/speckit.plan` generate more than one page
 - The constitution (`.specify/memory/constitution.md`) applies to every track. Any deviation must be written down with its reason and approved by the user
 
+## Development Flow
+
+Every change follows these steps, in this order. `/feature <need>` runs them.
+
+1. **Spec**: as described in "Spec Workflow". Stop until the user validates it (the plan, on the Light track).
+2. **Implementation**: code, tests and every check of the CI, on a pushed branch.
+3. **First review**: a `reviewer` agent reviews the commit. Fix and ask it again until it approves.
+4. **Second review**: a new `reviewer` agent, told nothing about the first review, does the same. Not needed on the Light track.
+5. **Pull request**: opened once the reviews are approved, with a summary of what they found.
+
+- This section is the user's standing request to start the `reviewer` agents and to open the pull request: do not ask again
+- An approval is only valid for the reviewed commit. After any new commit, a merge of `main` included, the final commit needs its approvals again
+- On the Light track, the user having validated it, one commit message ends with the trailer `Track: Light`
+- A pull request that only changes Markdown files needs no review, except under `.claude/`
+- A hook (`.claude/hooks/review_gate.py`) refuses the pull request when approvals are missing. Never work around it: say what is missing
+- Merging is always the user's decision
+
 ## Testing Guidelines
 
 When writing tests:

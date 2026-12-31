@@ -1,0 +1,35 @@
+{
+  "hooks": {
+    "SubagentStop": [
+      {
+        "matcher": "reviewer",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/review_gate.py\" record"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/review_gate.py\" record"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|mcp__.*__create_pull_request.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/review_gate.py\" check"
+          }
+        ]
+      }
+    ]
+  }
+}
