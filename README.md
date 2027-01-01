@@ -121,6 +121,32 @@ On the PC, Claude Code can query the logs of the workflows, alerting, snapshot a
 
 Only the log query tools work: the role has no access to metrics or alarms. **Almost every tool accepts another AWS profile, which would bypass this role: refuse any call with `profile_name`, and do not choose "don't ask again" for these tools.** Each query is billed by the amount of logs scanned.
 
+### From a cloud session
+
+The same server works in a Claude Code cloud session, with the PC off. The session never holds the AWS key: it signs its requests with a placeholder, and the proxy of the session signs them again with the key saved in the cloud environment. That key belongs to the IAM user `k-order-logs-cloud`, which has the same rights as the role above.
+
+1. Run `./deploy.sh` on the PC, then print the key. Do it in a terminal, not through Claude Code, which would read it:
+
+   ```bash
+   cd pulumi
+   pulumi stack output logs_cloud_access_key_id
+   pulumi stack output logs_cloud_secret_access_key --show-secrets
+   ```
+2. On [claude.ai/code](https://claude.ai/code), create a cloud environment for this repository only, with this setup script:
+
+   ```bash
+   mkdir -p ~/.aws
+   if ! grep -qs '^\[saxo-logs\]' ~/.aws/credentials; then
+     printf '\n[saxo-logs]\naws_access_key_id = proxy-injected\naws_secret_access_key = proxy-injected\n' >> ~/.aws/credentials
+   fi
+   ```
+3. Add a network secret to this environment: type AWS SigV4, the two values of step 1, and `logs.eu-west-1.amazonaws.com` as the only allowed website. Never save the key as an environment variable, which the session could read.
+4. Start a new session on this environment and ask for the last logs of the alerting Lambda.
+
+To replace the key, run `pulumi up --target-replace '**::logs-cloud-user-accesskey'` in `pulumi/` and check that the preview only replaces this key. Then delete the network secret and add it again with the new values.
+
+To revoke the access, remove the call to `iam.logs_cloud_user` and the `logs_cloud_*` outputs from `pulumi/__main__.py`, then deploy: this deletes the user and its key. Then delete the network secret. In an emergency, first deactivate the key in the AWS console.
+
 ## Binance
 
 ### Available commands
