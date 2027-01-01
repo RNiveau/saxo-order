@@ -26,7 +26,7 @@ The trader works mostly from the phone, in Claude Code cloud sessions. The `clou
 | 4. Start a new session on this environment and check the criteria | User and Claude | Cloud session |
 | 5. Document the cloud setup in the README | Claude | Pull request |
 
-**To confirm at step 3, before creating the key**: the AWS SigV4 type is documented for Claude Tag, not explicitly for the environments of Claude Code. If the form does not offer it, stop and review this spec: an environment variable would let the session read the key, which decision 1 refuses.
+**To confirm first, before creating the key**: the AWS SigV4 type is documented for Claude Tag, not explicitly for the environments of Claude Code. If the form does not offer it, stop and review this spec: an environment variable would let the session read the key, which decision 1 refuses.
 
 ## Security
 
