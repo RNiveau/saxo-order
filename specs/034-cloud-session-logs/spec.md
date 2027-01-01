@@ -1,6 +1,6 @@
 # Read the Lambda Logs from a Cloud Session
 
-**Created**: 2027-01-01 | **Status**: Draft | **Track**: Standard (single page)
+**Created**: 2027-01-01 | **Status**: Validated | **Track**: Standard (single page)
 
 ## Need
 
@@ -28,7 +28,7 @@ The trader works mostly from the phone, in Claude Code cloud sessions. The `clou
 
 The PC is only needed for this setup, and to replace the key. Daily use needs the phone only.
 
-**To confirm first, before writing the code**: the AWS SigV4 type is documented for Claude Tag, not explicitly for the environments of Claude Code. If the form does not offer it, stop and review this spec: an environment variable would let the session read the key, which decision 1 refuses.
+**Confirmed on 2027-01-01**: the form of the environment offers the AWS SigV4 type. If the signing does not work at step 5, stop and review this spec: an environment variable would let the session read the key, which decision 1 refuses.
 
 ## Security
 
