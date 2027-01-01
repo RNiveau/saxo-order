@@ -1,5 +1,6 @@
 import datetime
 import logging
+from decimal import Decimal
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
@@ -35,7 +36,8 @@ from model import (
     WorkflowLocation,
     WorkflowSignal,
 )
-from model.enum import market_name_from_symbol
+from model.enum import AssetType, market_name_from_symbol
+from services.break_even_service import tick_size_for
 from services.candles_service import CandlesService
 from services.notification_service import NotificationService
 from utils.exception import SaxoException
@@ -55,6 +57,8 @@ MA200_CANDLES = MA200Workflow.period + MA_CANDLES_BUFFER
 # Runs are 30 minutes apart and Saxo may delay quotes by 15 minutes: a price
 # older than this was already seen by an earlier run.
 MAX_QUOTE_AGE = datetime.timedelta(hours=1)
+
+DEFAULT_BREAKOUT_MARGIN = 1.0
 
 
 class WorkflowEngine:
@@ -417,7 +421,11 @@ class WorkflowEngine:
                     trigger.location == WorkflowLocation.LOWER
                     and trigger.signal == WorkflowSignal.BREAKOUT
                 ):
-                    price = trigger_candle.lower - 1
+                    price = await self._get_order_price(
+                        workflow.cfd,
+                        trigger_candle.lower,
+                        WorkflowDirection.BELOW,
+                    )
                     order_type = (
                         OrderType.OPEN_STOP
                         if trigger.order_direction == Direction.SELL
@@ -442,7 +450,11 @@ class WorkflowEngine:
                     trigger.location == WorkflowLocation.HIGHER
                     and trigger.signal == WorkflowSignal.BREAKOUT
                 ):
-                    price = trigger_candle.higher + 1
+                    price = await self._get_order_price(
+                        workflow.cfd,
+                        trigger_candle.higher,
+                        WorkflowDirection.ABOVE,
+                    )
                     order_type = (
                         OrderType.OPEN_STOP
                         if trigger.order_direction == Direction.BUY
@@ -460,6 +472,35 @@ class WorkflowEngine:
                     f"signal: {trigger.signal}"
                 )
         return None
+
+    async def _get_order_price(
+        self, code: str, extreme: float, direction: WorkflowDirection
+    ) -> float:
+        """The price just beyond the high or the low of the trigger candle."""
+        margin = Decimal(str(await self._get_breakout_margin(code, extreme)))
+        if direction == WorkflowDirection.BELOW:
+            margin = -margin
+        return float(Decimal(str(extreme)) + margin)
+
+    async def _get_breakout_margin(self, code: str, price: float) -> float:
+        """One tick for a stock, where a point can be several percents.
+
+        Without tick the alert must still be sent: the order price is then
+        the high or the low itself.
+        """
+        try:
+            asset = await self.saxo_client.get_asset(code)
+            if asset["AssetType"] != AssetType.STOCK:
+                return DEFAULT_BREAKOUT_MARGIN
+            detail = await self.saxo_client.get_asset_detail(
+                asset["Identifier"], asset["AssetType"]
+            )
+            return tick_size_for(detail, price)
+        except Exception as e:
+            self.logger.error(
+                f"Can't get the tick of {code}: {type(e).__name__}: {e}"
+            )
+            return 0.0
 
     async def _get_trigger_candle(self, workflow: Workflow) -> Candle:
         # we use the cdf here to run the workflow even in index off hours
