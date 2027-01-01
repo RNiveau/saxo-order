@@ -140,12 +140,11 @@ if bot.is_configured("budget-email", "budget-amount-usd"):
 logs_reader_role = iam.logs_reader_role(
     caller_identity.account_id, readable_lambdas
 )
-logs_cloud_user, logs_cloud_access_key = iam.logs_cloud_user(
+logs_cloud_access_key = iam.logs_cloud_user(
     caller_identity.account_id, readable_lambdas
 )
 
 pulumi.export("logs_reader_role_arn", logs_reader_role.arn)
-pulumi.export("logs_cloud_user_arn", logs_cloud_user.arn)
 pulumi.export("logs_cloud_access_key_id", logs_cloud_access_key.id)
 pulumi.export("logs_cloud_secret_access_key", logs_cloud_access_key.secret)
 pulumi.export("refresh_token_lambda_arn", refresh_token_lambda.arn)

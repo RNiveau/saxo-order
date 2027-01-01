@@ -143,9 +143,9 @@ The same server works in a Claude Code cloud session, with the PC off. The sessi
 3. Add a network secret to this environment: type AWS SigV4, the two values of step 1, and `logs.eu-west-1.amazonaws.com` as the only allowed website. Never save the key as an environment variable, which the session could read.
 4. Start a new session on this environment and ask for the last logs of the alerting Lambda.
 
-To replace the key, run `pulumi up --replace '**::logs-cloud-user-accesskey'` in `pulumi/`, then delete the network secret and add it again with the new values.
+To replace the key, run `pulumi up --target-replace '**::logs-cloud-user-accesskey'` in `pulumi/` and check that the preview only replaces this key. Then delete the network secret and add it again with the new values.
 
-To revoke the access, remove the `AccessKey` of `logs_cloud_user` in `pulumi/iam.py` and its two outputs, deploy, then delete the network secret. In an emergency, first deactivate the key in the AWS console.
+To revoke the access, remove the call to `iam.logs_cloud_user` and the `logs_cloud_*` outputs from `pulumi/__main__.py`, then deploy: this deletes the user and its key. Then delete the network secret. In an emergency, first deactivate the key in the AWS console.
 
 ## Binance
 

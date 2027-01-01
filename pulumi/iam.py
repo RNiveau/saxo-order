@@ -243,7 +243,7 @@ def logs_reader_role(
 
 def logs_cloud_user(
     account_id: str, functions: List[aws.lambda_.Function]
-) -> tuple[aws.iam.User, aws.iam.AccessKey]:
+) -> aws.iam.AccessKey:
     """User whose key signs the log queries of the Claude Code cloud sessions.
 
     A user rather than the role: the proxy of these sessions signs every
@@ -255,5 +255,4 @@ def logs_cloud_user(
         user=user.name,
         policy=_logs_reader_policy(account_id, functions),
     )
-    access_key = aws.iam.AccessKey("logs-cloud-user-accesskey", user=user.name)
-    return user, access_key
+    return aws.iam.AccessKey("logs-cloud-user-accesskey", user=user.name)
