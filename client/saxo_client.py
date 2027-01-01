@@ -975,9 +975,6 @@ class SaxoClient:
             )
 
             if cache_key in cache:
-                self.logger.debug(
-                    f"Cache HIT for {saxo_uic} horizon={horizon} count={count}"
-                )
                 return cache[cache_key]
 
         max_items = 1200
@@ -987,11 +984,6 @@ class SaxoClient:
         offset = 0
         data = []
         while offset + real_count <= count:
-            self.logger.debug(
-                f"get_historical_data {saxo_uic}, horizon={horizon},"
-                f" count={count}, realcount={real_count}, offset={offset}"
-                f", {date}"
-            )
             response = await self._request(
                 "GET",
                 f"{self.configuration.saxo_url}chart/v3/charts/?&Uic="
@@ -1034,9 +1026,6 @@ class SaxoClient:
                 saxo_uic, asset_type, horizon, count, original_date
             )
             cache[cache_key] = data
-            self.logger.debug(
-                f"Cache STORED for {saxo_uic} horizon={horizon} count={count}"
-            )
 
         return data
 

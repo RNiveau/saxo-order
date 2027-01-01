@@ -3,7 +3,6 @@ from typing import Any, List, Optional
 from zoneinfo import ZoneInfo
 
 from model import Candle, Market, UnitTime
-from utils.logger import Logger
 
 # Candles are built from 30-minute bars: the first one of the day exists half
 # an hour after the open, and the bar holding the closing auction is final
@@ -260,9 +259,6 @@ def build_h4_candles_from_h1(
             )
             i += block_size
         else:
-            Logger.get_logger("build_h4_candles_from_h1").debug(
-                f"Not a h4 ending {candles[i].date}"
-            )
             i += 1
     return candles_h4
 
@@ -295,9 +291,6 @@ def build_daily_candles_from_h1(
             )
             i += num_h1
         else:
-            Logger.get_logger("build_daily_candles_from_h1").debug(
-                f"Not a daily ending {candles[i].date}"
-            )
             i += 1
     return candles_daily
 
