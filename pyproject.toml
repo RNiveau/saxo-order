@@ -20,7 +20,7 @@ aioboto3 = ">=13,<16"
 pulumi = {version = "^3.206.0", extras = ["pulumi"]}
 pulumi-aws = {version = "^7.20.0", extras = ["pulumi"]}
 prettytable = "^3.17.0"
-fastapi = "^0.121.1"
+fastapi = ">=0.170.9,<1"
 uvicorn = {extras = ["standard"], version = ">=0.38,<0.59"}
 pydantic = "^2.12.4"
 cachetools = "^6.2.6"
