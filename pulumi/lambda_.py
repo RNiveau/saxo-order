@@ -2,6 +2,23 @@ import pulumi_aws as aws
 
 import pulumi
 
+LOG_RETENTION_DAYS = 90
+
+
+def log_group(
+    name: str, function: aws.lambda_.Function
+) -> aws.cloudwatch.LogGroup:
+    """Limit how long the logs of this function are kept.
+
+    Lambda creates the group by itself on the first run: when it already
+    exists, import it into the stack before the deployment.
+    """
+    return aws.cloudwatch.LogGroup(
+        f"{name}-logs",
+        name=pulumi.Output.concat("/aws/lambda/", function.name),
+        retention_in_days=LOG_RETENTION_DAYS,
+    )
+
 
 def resfreh_token_lambda(
     repository_url: str, lambda_role_arn: str

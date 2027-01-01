@@ -121,6 +121,11 @@ pulumi.Output.all(
     )
 )
 
+lambda_.log_group("refresh_token", refresh_token_lambda)
+lambda_.log_group("alerting", alerting_lambda)
+lambda_.log_group("workflows", workflow_lambda)
+lambda_.log_group("snapshot", snapshot_lambda)
+
 # Not refresh_token: it handles the Saxo tokens.
 readable_lambdas = [alerting_lambda, workflow_lambda, snapshot_lambda]
 

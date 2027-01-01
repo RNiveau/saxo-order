@@ -1,6 +1,10 @@
 import logging
 import os
 
+# Lambda sets its own handler on the root logger: without this, every line is
+# written twice.
+logging.getLogger("k-order").propagate = False
+
 
 class Logger:
 
