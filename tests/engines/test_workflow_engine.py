@@ -46,7 +46,11 @@ def dynamodb_client():
 @pytest.fixture
 def saxo_client(mocker):
     client = mocker.Mock(spec=SaxoClient)
-    client.get_asset.return_value = {"AssetType": AssetType.STOCK}
+    client.get_asset.return_value = {
+        "AssetType": AssetType.STOCK,
+        "Identifier": 1,
+    }
+    client.get_asset_detail.return_value = {"TickSize": 0.05}
     return client
 
 
@@ -150,7 +154,7 @@ class TestWorkflowEngine:
                 12,
                 1,
                 "Workflow `Test` will trigger an order Sell"
-                " for 9 FRA40.I at 8: last price 10.6",
+                " for 9 FRA40.I at 8.95: last price 10.6",
             ),
             (
                 Workflow(
@@ -184,7 +188,7 @@ class TestWorkflowEngine:
                 10.5,
                 1,
                 "Workflow `Test` will trigger an order Buy for"
-                " 1 FRA40.I at 11.5: last price 10.6",
+                " 1 FRA40.I at 10.55: last price 10.6",
             ),
         ],
     )
@@ -374,7 +378,7 @@ class TestWorkflowEngine:
         assert slack_client.chat_postMessage.call_args_list[0] == call(
             channel="#workflows-stock",
             text="Workflow `Test` will trigger an order Sell"
-            " for 9 FRA40.I at 8: last price 10.6",
+            " for 9 FRA40.I at 8.95: last price 10.6",
         )
 
     async def test_run_ma_7_workflow_above(
@@ -415,7 +419,7 @@ class TestWorkflowEngine:
         assert slack_client.chat_postMessage.call_args_list[0] == call(
             channel="#workflows-stock",
             text="Workflow `Test` will trigger an order Buy for"
-            " 1 FRA40.I at 11.5: last price 10.6",
+            " 1 FRA40.I at 10.55: last price 10.6",
         )
 
 
@@ -564,13 +568,98 @@ class TestTriggerHandling(TriggeringMarket):
 
         assert self._silences(telegram_client) == [False]
 
+    @pytest.mark.parametrize(
+        "asset_type, detail, direction, expected",
+        [
+            (
+                AssetType.STOCK,
+                {"TickSize": 0.01},
+                WorkflowDirection.BELOW,
+                25.79,
+            ),
+            (
+                AssetType.STOCK,
+                {"TickSize": 0.01},
+                WorkflowDirection.ABOVE,
+                26.11,
+            ),
+            (
+                AssetType.STOCK,
+                {
+                    "TickSizeScheme": {
+                        "DefaultTickSize": 0.1,
+                        "Elements": [
+                            {"HighPrice": 20, "TickSize": 0.005},
+                            {"HighPrice": 50, "TickSize": 0.02},
+                        ],
+                    }
+                },
+                WorkflowDirection.BELOW,
+                25.78,
+            ),
+            (AssetType.STOCK, {}, WorkflowDirection.BELOW, 25.8),
+            (
+                AssetType.STOCK,
+                SaxoException("expired"),
+                WorkflowDirection.ABOVE,
+                26.1,
+            ),
+            (
+                AssetType.CFDINDEX,
+                {"TickSize": 0.01},
+                WorkflowDirection.BELOW,
+                24.8,
+            ),
+            (
+                AssetType.CFDINDEX,
+                {"TickSize": 0.01},
+                WorkflowDirection.ABOVE,
+                27.1,
+            ),
+        ],
+    )
+    async def test_order_price_is_just_beyond_the_trigger_candle(
+        self,
+        make_engine,
+        saxo_client,
+        candles_service,
+        dynamodb_client,
+        asset_type,
+        detail,
+        direction,
+        expected,
+    ):
+        saxo_client.get_asset.return_value = {
+            "AssetType": asset_type,
+            "Identifier": 1,
+        }
+        saxo_client.get_asset_detail.side_effect = [detail]
+        candle = Candle(
+            lower=25.8, higher=26.1, open=26, close=26, ut=UnitTime.H1
+        )
+        candles_service.build_candles.side_effect = [[], [candle], [candle]]
+        workflow = _workflow()
+        workflow.conditions = [
+            Condition(
+                Indicator(IndicatorType.ZONE, UnitTime.H1, 25.6, 28.1),
+                Close(direction, UnitTime.H1, 1),
+            )
+        ]
+        if direction == WorkflowDirection.ABOVE:
+            workflow.trigger.location = WorkflowLocation.HIGHER
+            workflow.trigger.order_direction = Direction.BUY
+
+        await make_engine([workflow]).run()
+
+        recorded = dynamodb_client.record_workflow_order.call_args.kwargs
+        assert recorded["order_price"] == expected
+
     async def test_unknown_asset_does_not_stop_the_others(
         self, make_engine, saxo_client, slack_client, dynamodb_client
     ):
-        saxo_client.get_asset.side_effect = [
-            SaxoException("Stock FRA40.I doesn't exist"),
-            {"AssetType": AssetType.STOCK},
-        ]
+        unknown = SaxoException("Stock FRA40.I doesn't exist")
+        known = saxo_client.get_asset.return_value
+        saxo_client.get_asset.side_effect = [unknown, unknown, known, known]
 
         await make_engine([_workflow(id="a"), _workflow(id="b")]).run()
 
