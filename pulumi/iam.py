@@ -168,6 +168,46 @@ def user_dynamodb_policy(
     )
 
 
+def _logs_reader_policy(
+    account_id: str, functions: List[aws.lambda_.Function]
+) -> pulumi.Output[str]:
+    log_groups = [
+        pulumi.Output.concat(
+            f"arn:aws:logs:{aws.config.region}:{account_id}:log-group:"
+            "/aws/lambda/",
+            function.name,
+        )
+        for function in functions
+    ]
+    return pulumi.Output.json_dumps(
+        {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "logs:StartQuery",
+                    "Resource": [
+                        pulumi.Output.concat(log_group, suffix)
+                        for log_group in log_groups
+                        for suffix in ("", ":*")
+                    ],
+                },
+                {
+                    "Effect": "Allow",
+                    "Action": [
+                        "logs:DescribeLogGroups",
+                        "logs:DescribeQueryDefinitions",
+                        "logs:GetQueryResults",
+                        "logs:ListLogAnomalyDetectors",
+                        "logs:StopQuery",
+                    ],
+                    "Resource": "*",
+                },
+            ],
+        }
+    )
+
+
 def logs_reader_role(
     account_id: str, functions: List[aws.lambda_.Function]
 ) -> aws.iam.Role:
@@ -193,43 +233,26 @@ def logs_reader_role(
             }
         ),
     )
-    log_groups = [
-        pulumi.Output.concat(
-            f"arn:aws:logs:{aws.config.region}:{account_id}:log-group:"
-            "/aws/lambda/",
-            function.name,
-        )
-        for function in functions
-    ]
     aws.iam.RolePolicy(
         "logs-reader-role-policy",
         role=role.id,
-        policy=pulumi.Output.json_dumps(
-            {
-                "Version": "2012-10-17",
-                "Statement": [
-                    {
-                        "Effect": "Allow",
-                        "Action": "logs:StartQuery",
-                        "Resource": [
-                            pulumi.Output.concat(log_group, suffix)
-                            for log_group in log_groups
-                            for suffix in ("", ":*")
-                        ],
-                    },
-                    {
-                        "Effect": "Allow",
-                        "Action": [
-                            "logs:DescribeLogGroups",
-                            "logs:DescribeQueryDefinitions",
-                            "logs:GetQueryResults",
-                            "logs:ListLogAnomalyDetectors",
-                            "logs:StopQuery",
-                        ],
-                        "Resource": "*",
-                    },
-                ],
-            }
-        ),
+        policy=_logs_reader_policy(account_id, functions),
     )
     return role
+
+
+def logs_cloud_user(
+    account_id: str, functions: List[aws.lambda_.Function]
+) -> aws.iam.AccessKey:
+    """User whose key signs the log queries of the Claude Code cloud sessions.
+
+    A user rather than the role: the proxy of these sessions signs every
+    request with one saved key, so it cannot use an assumed role.
+    """
+    user = aws.iam.User("logs-cloud-user", name="k-order-logs-cloud")
+    aws.iam.UserPolicy(
+        "logs-cloud-user-policy",
+        user=user.name,
+        policy=_logs_reader_policy(account_id, functions),
+    )
+    return aws.iam.AccessKey("logs-cloud-user-accesskey", user=user.name)
